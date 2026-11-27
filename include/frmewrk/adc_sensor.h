@@ -3,7 +3,8 @@
 
 #include "frmewrk/config.h"
 
-#ifdef __ADC__
+#if defined(__ADC__) || defined(__GUVAS12SD__) || defined(__TEMT6000__) || \
+    defined(__TCRT1000__)
 
 #include <stdbool.h>
 #include <stdint.h>

@@ -1,7 +1,8 @@
 #include "frmewrk/adc_sensor.h"
 
 #ifdef __PICO__
-#ifdef __ADC__
+#if defined(__ADC__) || defined(__GUVAS12SD__) || defined(__TEMT6000__) || \
+    defined(__TCRT1000__)
 
 #include "hardware/adc.h"
 #include "pico/stdlib.h"

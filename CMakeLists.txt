@@ -23,6 +23,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MAC_L2_CONFIG REGEX "^#define[ \t]+__MAC_L2__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     ADISCY_CONFIG REGEX "^#define[ \t]+__ADISCY__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      RTC_CONFIG REGEX "^#define[ \t]+__(ds1307|ds3231)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BMP280_CONFIG REGEX "^#define[ \t]+__(BMP280|BME280)__[ \t]+1")
@@ -30,6 +32,30 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BMP180_CONFIG REGEX "^#define[ \t]+__(BMP085|BMP180)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BH1750_CONFIG REGEX "^#define[ \t]+__BH1750__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     TSL2591_CONFIG REGEX "^#define[ \t]+__TSL2591__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     VEML7700_CONFIG REGEX "^#define[ \t]+__VEML7700__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     GUVAS12SD_CONFIG REGEX "^#define[ \t]+__GUVAS12SD__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     TEMT6000_CONFIG REGEX "^#define[ \t]+__TEMT6000__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     TCRT1000_CONFIG REGEX "^#define[ \t]+__TCRT1000__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SERVO_CONFIG REGEX "^#define[ \t]+__SERVO__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     PWM_MOTOR_CONFIG REGEX "^#define[ \t]+__PWM_MOTOR__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     STORAGE_CONFIG REGEX "^#define[ \t]+__STORAGE__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LFS_CONFIG REGEX "^#define[ \t]+__LFS__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     W25Q256_CONFIG REGEX "^#define[ \t]+__W25Q256__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     C256_PAIR_CONFIG REGEX "^#define[ \t]+__2xC256__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MB85RC256V_CONFIG REGEX "^#define[ \t]+__MB85RC256V__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MAX318XX_CONFIG REGEX "^#define[ \t]+__(MAX31865|MAX31855|MAX6675)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -125,6 +151,19 @@ if(BUILD_HOST_TESTS)
             target_compile_options(test_mac_l2 PRIVATE -Wall -Wextra -Wpedantic -Werror)
         endif()
         add_test(NAME mac_l2 COMMAND test_mac_l2)
+    endif()
+
+    if(ADISCY_CONFIG)
+        add_executable(test_adiscy
+            src/frame.c
+            src/adiscy.c
+            tests/test_adiscy.c
+        )
+        target_include_directories(test_adiscy PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_adiscy PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME adiscy_codec COMMAND test_adiscy)
     endif()
 
     if(RTC_CONFIG)
@@ -226,6 +265,9 @@ if(PICO_SDK_PATH)
     if(MAC_L2_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/mac_l2.c)
     endif()
+    if(ADISCY_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/adiscy.c)
+    endif()
     if(RTC_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/rtc.c)
     endif()
@@ -257,9 +299,73 @@ if(PICO_SDK_PATH)
     if(SEN_AVG_CONFIG OR SEN_MINMAX_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/sen_metrics.c)
     endif()
-    if(ADC_CONFIG)
+    if(ADC_CONFIG OR GUVAS12SD_CONFIG OR TEMT6000_CONFIG OR TCRT1000_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/adc_sensor.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_adc)
+    endif()
+    if(GUVAS12SD_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/guvas12sd.c)
+    endif()
+    if(TEMT6000_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/temt6000.c)
+    endif()
+    if(TCRT1000_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/tcrt1000.c)
+    endif()
+    if(SERVO_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/servo.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_clocks
+            hardware_gpio
+            hardware_pwm
+        )
+    endif()
+    if(PWM_MOTOR_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/pwm_motor.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_clocks
+            hardware_gpio
+            hardware_pwm
+        )
+    endif()
+    if(STORAGE_CONFIG OR LFS_CONFIG OR W25Q256_CONFIG OR C256_PAIR_CONFIG OR
+       MB85RC256V_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/storage.c)
+    endif()
+    if(W25Q256_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/w25q256.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(C256_PAIR_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/c256_pair.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
+    endif()
+    if(MB85RC256V_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/mb85rc256v.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
+    endif()
+    if(LFS_CONFIG)
+        if(NOT LITTLEFS_PATH AND DEFINED ENV{LITTLEFS_PATH})
+            set(LITTLEFS_PATH "$ENV{LITTLEFS_PATH}")
+        endif()
+        if(NOT LITTLEFS_PATH OR
+           NOT EXISTS "${LITTLEFS_PATH}/lfs.c" OR
+           NOT EXISTS "${LITTLEFS_PATH}/lfs_util.c" OR
+           NOT EXISTS "${LITTLEFS_PATH}/lfs.h" OR
+           NOT EXISTS "${LITTLEFS_PATH}/lfs_util.h")
+            message(FATAL_ERROR
+                "__LFS__ requires -DLITTLEFS_PATH=/path/to/littlefs/lfs "
+                "or the LITTLEFS_PATH environment variable")
+        endif()
+        target_sources(frmewrk1_pico PRIVATE
+            src/lfs_storage.c
+            "${LITTLEFS_PATH}/lfs.c"
+            "${LITTLEFS_PATH}/lfs_util.c"
+        )
+        target_include_directories(frmewrk1_pico PRIVATE "${LITTLEFS_PATH}")
     endif()
     if(BTN_CONFIG OR MULTI_BTN_CONFIG OR PIR_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/button.c)
@@ -270,6 +376,12 @@ if(PICO_SDK_PATH)
     endif()
     if(BH1750_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/bh1750.c)
+    endif()
+    if(TSL2591_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/tsl2591.c)
+    endif()
+    if(VEML7700_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/veml7700.c)
     endif()
     if(MAX318XX_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/max318xx.c)
@@ -379,7 +491,9 @@ if(PICO_SDK_PATH)
         )
     endif()
     if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR BH1750_CONFIG OR
-       ADXL345_CONFIG OR MPU6050_CONFIG OR BNO055_CONFIG)
+       TSL2591_CONFIG OR VEML7700_CONFIG OR ADXL345_CONFIG OR
+       MPU6050_CONFIG OR BNO055_CONFIG OR C256_PAIR_CONFIG OR
+       MB85RC256V_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
     endif()

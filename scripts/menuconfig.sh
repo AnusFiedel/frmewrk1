@@ -60,6 +60,7 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     --checklist "Select enabled features (Space toggles, Enter confirms):" 24 76 18 \
     __PICO__ "RP2040 / Pico SDK + FreeRTOS target" on \
     __MAC_L2__ "Bus idle, IFS, backoff/jitter and retry MAC" on \
+    __ADISCY__ "CLI address-discovery frame codec" off \
     __ds1307__ "DS1307 RTC driver and 1 Hz IRQ output" off \
     __ds3231__ "DS3231 RTC driver and alarm IRQ" off \
     __BMP280__ "BMP280 temperature/pressure sensor" off \
@@ -67,6 +68,11 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __BMP085__ "BMP085 temperature/pressure sensor" off \
     __BMP180__ "BMP180 temperature/pressure sensor" off \
     __BH1750__ "BH1750 digital ambient light sensor" off \
+    __TSL2591__ "TSL2591 digital light sensor" off \
+    __VEML7700__ "VEML7700 digital ambient light sensor" off \
+    __GUVAS12SD__ "GUVA-S12SD analog UV sensor" off \
+    __TEMT6000__ "TEMT6000 analog ambient light sensor" off \
+    __TCRT1000__ "TCRT1000 analog reflective sensor" off \
     __DHT11__ "DHT11 GPIO temperature/humidity sensor" off \
     __DHT22__ "DHT22 GPIO temperature/humidity sensor" off \
     __DHTXX_PIO__ "DHT11/DHT22 PIO pulse capture" off \
@@ -88,6 +94,13 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __WS2812_MATRIX__ "8x8 WS2812 RGB matrix helper" off \
     __RELAY__ "GPIO relay on/off, pulse and delayed timer" off \
     __BIRELAY__ "Two-coil latching relay with set/reset control" off \
+    __SERVO__ "50 Hz PWM servo control" off \
+    __PWM_MOTOR__ "Bidirectional H-bridge PWM motor control" off \
+    __STORAGE__ "Generic persistent storage backend API" off \
+    __LFS__ "littlefs filesystem on a storage backend" off \
+    __W25Q256__ "W25Q256 32 MiB SPI NOR flash backend" off \
+    __2xC256__ "Two 24C256 I2C EEPROMs as 64 KiB storage" off \
+    __MB85RC256V__ "MB85RC256V 32 KiB I2C FRAM storage" off \
     __ADXL345__ "ADXL345 accelerometer with calibration and IRQ task" off \
     __MPU6050__ "MPU6050 6-axis IMU with calibration and IRQ task" off \
     __BNO055__ "BNO055 fusion IMU with calibration and IRQ task" off \
@@ -112,6 +125,10 @@ fi
 mac_l2_enabled=0
 if [[ "$choices" == *"__MAC_L2__"* ]]; then
     mac_l2_enabled=1
+fi
+adiscy_enabled=0
+if [[ "$choices" == *"__ADISCY__"* ]]; then
+    adiscy_enabled=1
 fi
 ds1307_enabled=0
 if [[ "$choices" == *"__ds1307__"* ]]; then
@@ -140,6 +157,26 @@ fi
 bh1750_enabled=0
 if [[ "$choices" == *"__BH1750__"* ]]; then
     bh1750_enabled=1
+fi
+tsl2591_enabled=0
+if [[ "$choices" == *"__TSL2591__"* ]]; then
+    tsl2591_enabled=1
+fi
+veml7700_enabled=0
+if [[ "$choices" == *"__VEML7700__"* ]]; then
+    veml7700_enabled=1
+fi
+guvas12sd_enabled=0
+if [[ "$choices" == *"__GUVAS12SD__"* ]]; then
+    guvas12sd_enabled=1
+fi
+temt6000_enabled=0
+if [[ "$choices" == *"__TEMT6000__"* ]]; then
+    temt6000_enabled=1
+fi
+tcrt1000_enabled=0
+if [[ "$choices" == *"__TCRT1000__"* ]]; then
+    tcrt1000_enabled=1
 fi
 dht11_enabled=0
 if [[ "$choices" == *"__DHT11__"* ]]; then
@@ -224,6 +261,34 @@ fi
 birelay_enabled=0
 if [[ "$choices" == *"__BIRELAY__"* ]]; then
     birelay_enabled=1
+fi
+servo_enabled=0
+if [[ "$choices" == *"__SERVO__"* ]]; then
+    servo_enabled=1
+fi
+pwm_motor_enabled=0
+if [[ "$choices" == *"__PWM_MOTOR__"* ]]; then
+    pwm_motor_enabled=1
+fi
+storage_enabled=0
+if [[ "$choices" == *"__STORAGE__"* ]]; then
+    storage_enabled=1
+fi
+lfs_enabled=0
+if [[ "$choices" == *"__LFS__"* ]]; then
+    lfs_enabled=1
+fi
+w25q256_enabled=0
+if [[ "$choices" == *"__W25Q256__"* ]]; then
+    w25q256_enabled=1
+fi
+c256_pair_enabled=0
+if [[ "$choices" == *"__2xC256__"* ]]; then
+    c256_pair_enabled=1
+fi
+mb85rc256v_enabled=0
+if [[ "$choices" == *"__MB85RC256V__"* ]]; then
+    mb85rc256v_enabled=1
 fi
 adxl345_enabled=0
 if [[ "$choices" == *"__ADXL345__"* ]]; then
@@ -323,6 +388,9 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$mac_l2_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __MAC_L2__ 1'
     fi
+    if [[ "$adiscy_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ADISCY__ 1'
+    fi
     if [[ "$ds1307_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __ds1307__ 1'
     fi
@@ -343,6 +411,21 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$bh1750_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BH1750__ 1'
+    fi
+    if [[ "$tsl2591_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __TSL2591__ 1'
+    fi
+    if [[ "$veml7700_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __VEML7700__ 1'
+    fi
+    if [[ "$guvas12sd_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __GUVAS12SD__ 1'
+    fi
+    if [[ "$temt6000_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __TEMT6000__ 1'
+    fi
+    if [[ "$tcrt1000_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __TCRT1000__ 1'
     fi
     if [[ "$dht11_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __DHT11__ 1'
@@ -432,6 +515,27 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$birelay_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BIRELAY__ 1'
+    fi
+    if [[ "$servo_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __SERVO__ 1'
+    fi
+    if [[ "$pwm_motor_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __PWM_MOTOR__ 1'
+    fi
+    if [[ "$storage_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __STORAGE__ 1'
+    fi
+    if [[ "$lfs_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __LFS__ 1'
+    fi
+    if [[ "$w25q256_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __W25Q256__ 1'
+    fi
+    if [[ "$c256_pair_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __2xC256__ 1'
+    fi
+    if [[ "$mb85rc256v_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MB85RC256V__ 1'
     fi
     if [[ "$adxl345_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __ADXL345__ 1'

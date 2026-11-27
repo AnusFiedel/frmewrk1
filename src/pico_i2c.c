@@ -3,9 +3,11 @@
 #if defined(__PICO__) && (defined(__ds1307__) || defined(__ds3231__) || \
                           defined(__BMP280__) || defined(__BME280__) || \
                           defined(__BMP085__) || defined(__BMP180__) || \
-                          defined(__BH1750__) || \
+                          defined(__BH1750__) || defined(__TSL2591__) || \
+                          defined(__VEML7700__) || \
                           defined(__ADXL345__) || defined(__MPU6050__) || \
-                          defined(__BNO055__))
+                          defined(__BNO055__) || defined(__2xC256__) || \
+                          defined(__MB85RC256V__))
 
 #include "hardware/gpio.h"
 #include "pico/time.h"

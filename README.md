@@ -64,6 +64,19 @@ The UART RX task provides the weak `app_on_bus_activity()` hook for connecting
 received-byte activity to the MAC. Serialize all MAC API calls in one task or
 protect them with an application lock; do not call the MAC from an ISR.
 
+## Optional address discovery frames
+
+`__ADISCY__` enables the frame-payload codec in `include/frmewrk/adiscy.h` for
+CLI-driven address discovery and assignment. It defines broadcast `0xff`,
+unassigned `0xfe`, and usable node addresses `0x00`-`0xfd`. Messages are
+identified by the payload prefix `[0xad, version=1, opcode]` and carry a
+big-endian 32-bit transaction ID. Opcode 1 DISCOVER is 7 bytes total; opcode 2
+ANNOUNCE and opcode 3 ASSIGN append a big-endian 64-bit device ID and one
+address byte (16 bytes total); opcode 4 ASSIGN_RESULT adds a final status byte
+(`0` rejected, `1` accepted; 17 bytes total). The application or CLI must
+handle response timing/collisions, device-ID provisioning, address allocation,
+and persistence; this module only encodes and validates frames.
+
 ## Optional RTC drivers
 
 `__ds1307__` and `__ds3231__` enable the corresponding RTC drivers. Both expose
@@ -113,6 +126,24 @@ ready samples contain the raw count and illuminance in milli-lux. High
 resolution mode 2 reports twice the count per lux and is scaled accordingly.
 The sensor uses one-time conversions, so each completed sample needs a new
 start call.
+
+## Optional TSL2591 light sensor
+
+`__TSL2591__` enables the I2C driver at address `0x29`. Select one of six
+integration periods (100-600 ms) and one of four gains (1x-9876x) during
+initialization. Start a conversion and poll with the wrapping millisecond
+clock; ready samples report full-spectrum and infrared raw counts plus
+illuminance in milli-lux. Saturated samples are flagged and report zero lux.
+The driver uses the shared register-based Pico I2C adapter.
+
+## Optional VEML7700 ambient-light sensor
+
+`__VEML7700__` enables the I2C driver at address `0x10`. Select integration
+time (25-800 ms) and gain (1x, 2x, 1/8x, or 1/4x) at initialization. The
+non-blocking one-shot API returns ALS and white-channel raw counts and
+illuminance in milli-lux; saturation is reported separately. The conversion
+scales the ALS count using the selected integration time and gain. Use the
+shared register-based Pico I2C adapter.
 
 ## Optional DHT11/DHT22 drivers
 
@@ -194,6 +225,38 @@ microseconds, then call `adc_sensor_read_raw()` for the averaged 12-bit result
 selector is shared; voltage scaling and sensor-specific conversion remain
 the application's responsibility.
 
+## Optional GUVA-S12SD UV sensor
+
+`__GUVAS12SD__` enables an analog input wrapper using the shared ADC
+oversampling driver. Configure the ADC channel, oversampling and sample delay,
+the ADC reference voltage in millivolts, an optional dark-offset voltage, and
+the calibrated millivolts per UV index. `guvas12sd_read_sample()` returns the
+averaged ADC code, measured millivolts, and UV index in hundredths. The UV
+conversion is calibration-based because the analog output depends on the
+sensor module's amplifier and analog supply; calibrate it against a known
+UV-index reference. The dark offset is subtracted before calculating the UV
+index and defaults to zero.
+
+## Optional TEMT6000 ambient-light sensor
+
+`__TEMT6000__` enables an analog input wrapper using the shared ADC
+oversampling driver. Configure the ADC channel, oversampling and sample delay,
+the ADC reference voltage, an optional dark offset, and calibrated sensitivity
+in hundredths of a millivolt per lux. `temt6000_read_sample()` returns the ADC
+code, measured millivolts, and illuminance in milli-lux. Saturation at the ADC
+full-scale code is flagged. The sensitivity is module-specific; calibrate it
+against a known illuminance reference.
+
+## Optional TCRT1000 reflective sensor
+
+`__TCRT1000__` enables an analog input wrapper using the shared ADC
+oversampling driver. Configure the ADC channel, oversampling and sample delay,
+the ADC reference voltage, and measured dark/bright endpoint voltages.
+`tcrt1000_read_sample()` reports the ADC code, millivolts, and relative
+reflectance in hundredths of a percent, clamped to 0-100%. The endpoint order
+handles either analog polarity. This is a relative reflectance value, not a
+distance measurement; protect the RP2040 input from signals above 3.3 V.
+
 ## Optional GPIO buttons
 
 `__BTN__` enables interrupt-driven GPIO buttons with configurable active level
@@ -272,6 +335,82 @@ for 100 ms through 5 minutes, then pulses reset. `birelay_schedule()` delays
 an on/off transition. Call `birelay_process()` regularly from task context to
 finish coil pulses and timer transitions; both coil outputs are de-energized
 between operations.
+
+## Optional servo PWM
+
+`__SERVO__` enables 50 Hz hardware-PWM control. Initialize a servo with its
+GPIO and calibrated minimum/maximum pulse widths (400-2600 us), then set an
+angle from 0 to 180 degrees or an explicit pulse width. `servo_deinit()`
+releases its PWM channel. Two servo channels may share a PWM slice; reserve
+that slice for servo outputs because its period is shared. The initial output
+is set to the configured minimum pulse.
+
+## Optional PWM DC motor
+
+`__PWM_MOTOR__` enables a bidirectional motor output for a three-input H-bridge
+(PWM enable plus two direction inputs). Configure a PWM frequency from
+100 Hz to 20 kHz and command signed speed in thousandths, from -1000 to 1000.
+Zero speed coasts; `pwm_motor_stop()` also supports the H-bridge's brake state.
+Direction changes coast for one PWM period before enabling the new direction.
+PWM channels sharing a slice must use the same frequency; reserve slices from
+other PWM users, including the servo driver. Serialize driver calls from task
+context; direction reversal may block for up to one PWM period.
+
+## Optional generic storage API
+
+`__STORAGE__` enables a backend-neutral byte-storage interface with bounds
+checks, configurable write alignment, and optional aligned erase operations.
+The application supplies read/write/erase callbacks and a capacity. The API
+does not choose or reserve a flash region: a backend must enforce the medium's
+program/erase rules and protect firmware, bootloader, and filesystem data.
+
+## Optional littlefs filesystem
+
+`__LFS__` adds a littlefs block-device adapter over `storage_t`, with explicit
+geometry and caller-provided read, program, and lookahead buffers. Keep those
+buffers alive for the lifetime of the mounted volume. It requires read/write
+and erase support from the storage backend; all sizes must satisfy littlefs
+alignment constraints. The upstream library is not vendored: set
+`LITTLEFS_PATH` to the directory containing `lfs.c`, `lfs_util.c`, and `lfs.h`,
+or pass `-DLITTLEFS_PATH=/path/to/littlefs/lfs` to CMake. Serialize filesystem
+operations from the application. `lfs_storage_format()` erases and recreates
+the filesystem and must only be called when intentionally discarding its data.
+
+## Optional W25Q256 SPI NOR
+
+`__W25Q256__` enables a 32 MiB SPI flash backend for `storage_t`, using
+4-byte addressing, 256-byte page programs, and 4 KiB sector erases. The driver
+checks the JEDEC ID and bounds, splits writes at page boundaries, and waits
+for busy operations with a configurable timeout. Initialize the SPI bus and
+chip-select pins in `w25q256_config_t`, then obtain the generic backend with
+`w25q256_get_storage_config()`. Serialize access to the flash and shared SPI
+bus. A supplied `wait_ms` callback should yield the FreeRTOS task; without one,
+the driver busy-waits. NOR writes require erased bits before programming;
+erase the relevant sectors before rewriting data. Keep the flash's active-low
+`/WP` and `/HOLD` pins at their inactive levels unless the board controls them.
+
+## Optional 2xC256 I2C EEPROM storage
+
+`__2xC256__` enables a 64 KiB backend for two 24C256-compatible EEPROMs at
+consecutive 7-bit I2C addresses, starting from a configurable address in
+`0x50`-`0x56`. Initialize the shared bus with `pico_i2c_bus_init()`, then
+configure the pair with `c256_pair_init()` and obtain its `storage_t` backend
+configuration with `c256_pair_get_storage_config()`. Writes are split at
+64-byte page boundaries and ACK-polled after each page. The backend does not
+support erase; serialize EEPROM and shared-bus access. Supply a `wait_ms`
+callback to yield during ACK polling; otherwise the driver busy-waits. Both
+devices must be present at adjacent addresses and have their address pins set
+accordingly.
+
+## Optional MB85RC256V I2C FRAM storage
+
+`__MB85RC256V__` enables a 32 KiB backend for one MB85RC256V at a configurable
+7-bit address from `0x50` to `0x57`. Initialize the shared bus with
+`pico_i2c_bus_init()`, then use `mb85rc256v_init()` and
+`mb85rc256v_get_storage_config()` to connect it to `storage_t`. Reads use a
+repeated-start random read; writes can be issued without EEPROM page delays.
+The backend has no erase operation. Serialize access to the FRAM and shared
+I2C bus, and hold the active-high WP pin low when writes are required.
 
 ## Optional ADXL345 accelerometer
 
@@ -437,13 +576,14 @@ review the license obligations for firmware that links it.
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
-target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, BH1750, DHT GPIO/PIO,
+target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, BH1750, TSL2591,
+VEML7700, GUVA-S12SD, TEMT6000, TCRT1000, DHT GPIO/PIO,
 DS18B20, PIO One-Wire, sensor metrics, min/max alarms, ADC sensors, payload-size
 and UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, HC-SR04,
 MAX31865/MAX31855/MAX6675, WS2812 strips/PIO, a 12-LED ring, an 8x8 matrix,
 single-coil and latching relays, LD2410, ADXL345 accelerometer, MPU6050 IMU,
-BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, and
-CAN2040.
+BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, servo
+PWM, PWM DC motor, generic storage, littlefs, W25Q256, CAN2040.
 The UART bridge options use the standard UART0/UART1 pin pairs, with the
 UART/I2C and UART/SPI master bridges as alternatives.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
