@@ -496,6 +496,19 @@ restarting or reusing the bridge. It uses 8N1 with no hardware flow control, so
 both ends should use matching baud rates and sustained input must not exceed
 the opposite UART's transmit capacity.
 
+## Optional MAX485/MAX3485 RS-485 direction control
+
+`__MAX485__` enables a synchronous half-duplex direction helper for an
+application-configured UART. Initialize the UART and its TX/RX pins first,
+then initialize the transceiver with its DE and `/RE` GPIOs and optional
+enable/disable settling delays. DE and `/RE` may use separate GPIOs, or share
+one GPIO when their configured polarities agree. `max485_write()` waits for the
+UART shift register to empty before returning the bus to receive mode;
+serialize calls and use it only from task context. The driver does not configure
+UART framing or pins. Ensure RS-485 termination/biasing suits the bus and
+account for MAX485's 5 V receiver output before connecting it to RP2040 GPIO;
+MAX3485 is the 3.3 V variant.
+
 ## Optional UART/I2C master bridge
 
 `__BRIDGE_i2C__` connects a UART to an RP2040 I2C master. UART RX is handled
@@ -573,6 +586,110 @@ can2040 checkout (or pass `-DCAN2040_PATH=/path/to/can2040` to CMake); the
 library source is compiled with `-O2`. Upstream can2040 is GPLv3-licensed, so
 review the license obligations for firmware that links it.
 
+## Optional MCP2515 SPI CAN controller
+
+`__MCP2515__` enables an SPI-mode-0 driver for standard and extended CAN 2.0
+frames, including remote frames. Configure SPI pins, chip select, SPI clock,
+and CNF1/CNF2/CNF3 bit-timing values in `mcp2515_config_t`; calculate the CNF
+values for the MCP2515 oscillator and desired CAN bitrate. The driver supports
+normal, loopback, listen-only, sleep, and configuration modes.
+`mcp2515_send()` queues a frame in an available transmit buffer, while
+`mcp2515_receive()` polls the receive buffers and distinguishes no-frame from
+transfer errors. Both RX buffers accept any valid identifier; programmable
+acceptance filters are not exposed. The MCP2515 interrupt output is not
+enabled; poll from task context and serialize all calls. The driver owns its
+SPI peripheral.
+
+## Optional W5500 SPI Ethernet controller
+
+`__W5x00__` enables the W5500 SPI transport. Initialization resets the chip
+and verifies its version register; `w5500_set_network()` configures gateway,
+subnet mask, MAC address, and IPv4 address. The `w5500_read()` and
+`w5500_write()` functions access common, socket-register, TX-buffer, and
+RX-buffer blocks using W5500 block-select values; the socket block helpers are
+defined in `w5500.h`. No DHCP client, socket API, or IP stack is included, so
+the application or a separate networking layer must manage sockets and buffers.
+The driver owns its SPI peripheral; serialize calls from task context.
+
+## Optional CAN transceiver control
+
+`__ISO1050__` and `__sn65hvd230__` enable the GPIO helper in
+`include/frmewrk/can_transceiver.h`. The ISO1050 has no mode input, so it only
+supports the normal mode; the SN65HVD230 helper drives its RS pin low for
+normal operation and high for standby. Initialize the transceiver helper
+separately from `can2040_device_init()`; it does not change CAN timing or
+configure the PIO driver's RX/TX pins. The SN65HVD230 RS pin can also be used
+with an external resistor for slope control, which is not compatible with
+driving that pin as a GPIO. Follow the specific transceiver's supply,
+termination, and isolation requirements.
+
+## Optional I2C slave
+
+`__I2C_SLAVE__` enables an interrupt-driven RP2040 I2C slave with caller-owned
+RX and TX ring buffers. Initialize it with the I2C peripheral, 7-bit address,
+valid SDA/SCL pins, bitrate, and buffers. The ISR drains received bytes,
+provides queued transmit bytes (or the configured filler byte on underrun),
+and counts STOP events. Read received data and enqueue transmit data from task
+context; the write API may accept fewer bytes than requested when the TX ring
+is full. Check the overflow/underrun/STOP counters regularly. The driver owns
+its selected I2C peripheral; do not share that instance with an I2C master.
+External bus pull-ups are required.
+
+## Optional SPI slave
+
+`__SPI_SLAVE__` enables an interrupt-driven 8-bit SPI slave with caller-owned
+RX and TX ring buffers. Initialize it with a valid SPI peripheral and RX/SCK/
+TX/CS pin set, mode (polarity and phase), and buffers. Received bytes enter
+the RX ring; prepare outgoing bytes with `spi_slave_device_write()` before
+the master asserts CS and clocks them. Queue expected response bytes in
+advance; behaviour when the TX FIFO is empty is hardware-defined. Read received
+data and queue TX data from task context; the write API
+may accept fewer bytes than requested when the ring is full. RX FIFO overruns
+and ring overflows are reported by the statistics API. The driver owns its SPI
+peripheral; do not share it with another SPI client.
+
+## Optional Pico W CYW43439 WLAN
+
+`__WLAN_CYW43439__` enables a station-mode wrapper for the Pico W CYW43439.
+It requires a Pico W-compatible board and the Pico SDK's
+`pico_cyw43_arch_lwip_threadsafe_background` target. Call
+`wlan_cyw43439_init()`, then `wlan_cyw43439_connect()` from task context; the
+connect call blocks until connection or timeout. Pass authentication constants
+from `cyw43.h`; SSIDs are limited to 32 bytes and passwords to 63 bytes.
+Credentials remain caller-owned and are not persisted by the module.
+`wlan_cyw43439_is_connected()` checks link status and
+`wlan_cyw43439_set_led()` controls the onboard WLAN LED. Deinitialization
+disconnects and releases the CYW43 driver.
+
+## Optional RTL8723 UART AT transport
+
+`__WLAN_RTL8723__` enables a generic UART AT line transport for RTL8723-based
+modules running AT-compatible firmware. It configures a caller-selected UART
+for 8N1, sends commands with CRLF termination, and polls complete response
+lines without blocking. The exact RTL8723 variant and AT dialect were not
+specified, so this module does not issue vendor-specific Wi-Fi commands or
+manage connection state. Responses longer than the 128-byte internal line
+buffer are discarded and reported by `wlan_rtl8723_poll_line()`. Use a UART
+dedicated to the module and serialize API calls from task context.
+
+## Optional ESP8266 AT-mode transport
+
+`__WLAN_ESP8266_ATMODE__` exposes the same UART AT transport through an
+ESP8266-specific API. Commands are sent with CRLF termination; complete
+responses (including unsolicited lines) are polled without blocking. This
+transport does not assume a particular ESP-AT firmware version or implement
+connection commands. Use the module's documented AT dialect from the
+application, and serialize access to its dedicated UART from task context.
+
+## Optional u-blox NINA-W102 UART AT transport
+
+`__WLAN_NinaW102__` exposes the shared UART AT line transport through a
+NINA-W102-specific API. It sends CRLF-terminated commands and polls complete
+response lines without blocking. The transport does not assume a particular
+NINA-W102 firmware or AT dialect and does not implement connection management;
+use commands documented for the installed firmware. Serialize access to its
+dedicated UART from task context.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
@@ -583,7 +700,9 @@ and UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, HC-SR04,
 MAX31865/MAX31855/MAX6675, WS2812 strips/PIO, a 12-LED ring, an 8x8 matrix,
 single-coil and latching relays, LD2410, ADXL345 accelerometer, MPU6050 IMU,
 BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, servo
-PWM, PWM DC motor, generic storage, littlefs, W25Q256, CAN2040.
+PWM, PWM DC motor, generic storage, littlefs, W25Q256, MAX485/MAX3485,
+ISO1050/SN65HVD230, I2C/SPI slave, CYW43439 WLAN, RTL8723 UART, ESP8266 AT,
+NINA-W102 UART, CAN2040, MCP2515, W5500 Ethernet.
 The UART bridge options use the standard UART0/UART1 pin pairs, with the
 UART/I2C and UART/SPI master bridges as alternatives.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`

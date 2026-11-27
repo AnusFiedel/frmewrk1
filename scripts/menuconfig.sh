@@ -107,11 +107,22 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __HX711__ "HX711 load-cell ADC with tare and scale conversion" off \
     __A4988__ "A4988 stepper driver with direction and microstep control" off \
     __DRV8825__ "DRV8825 stepper driver with direction and microstep control" off \
+    __MAX485__ "MAX485/MAX3485 half-duplex RS-485 UART direction control" off \
+    __ISO1050__ "ISO1050 isolated CAN transceiver" off \
+    __sn65hvd230__ "SN65HVD230 3.3 V CAN transceiver with standby control" off \
+    __I2C_SLAVE__ "RP2040 I2C slave with IRQ and RX/TX ring buffers" off \
+    __SPI_SLAVE__ "RP2040 SPI slave with IRQ and RX/TX ring buffers" off \
+    __WLAN_CYW43439__ "Pico W CYW43439 Wi-Fi station support" off \
+    __WLAN_RTL8723__ "RTL8723 UART AT line transport" off \
+    __WLAN_ESP8266_ATMODE__ "ESP8266 UART AT command transport" off \
+    __WLAN_NinaW102__ "u-blox NINA-W102 UART AT line transport" off \
     __BRIDGE_UART__ "Bidirectional UART0 <> UART1 bridge task" off \
     __BRIDGE_i2C__ "UART framed I2C master bridge with IRQ and worker task" off \
     __BRIDGE_SPI__ "UART framed SPI master bridge with IRQ and worker task" off \
     __LD2410__ "LD2410 radar UART parser and notification task" off \
     __CAN2040__ "CAN 2.0 bus via can2040 PIO implementation" off \
+    __MCP2515__ "MCP2515 SPI CAN 2.0 controller" off \
+    __W5x00__ "W5500 SPI Ethernet controller" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -334,6 +345,50 @@ can2040_enabled=0
 if [[ "$choices" == *"__CAN2040__"* ]]; then
     can2040_enabled=1
 fi
+mcp2515_enabled=0
+if [[ "$choices" == *"__MCP2515__"* ]]; then
+    mcp2515_enabled=1
+fi
+w5x00_enabled=0
+if [[ "$choices" == *"__W5x00__"* ]]; then
+    w5x00_enabled=1
+fi
+max485_enabled=0
+if [[ "$choices" == *"__MAX485__"* ]]; then
+    max485_enabled=1
+fi
+iso1050_enabled=0
+if [[ "$choices" == *"__ISO1050__"* ]]; then
+    iso1050_enabled=1
+fi
+sn65hvd230_enabled=0
+if [[ "$choices" == *"__sn65hvd230__"* ]]; then
+    sn65hvd230_enabled=1
+fi
+i2c_slave_enabled=0
+if [[ "$choices" == *"__I2C_SLAVE__"* ]]; then
+    i2c_slave_enabled=1
+fi
+spi_slave_enabled=0
+if [[ "$choices" == *"__SPI_SLAVE__"* ]]; then
+    spi_slave_enabled=1
+fi
+wlan_cyw43439_enabled=0
+if [[ "$choices" == *"__WLAN_CYW43439__"* ]]; then
+    wlan_cyw43439_enabled=1
+fi
+wlan_rtl8723_enabled=0
+if [[ "$choices" == *"__WLAN_RTL8723__"* ]]; then
+    wlan_rtl8723_enabled=1
+fi
+wlan_esp8266_atmode_enabled=0
+if [[ "$choices" == *"__WLAN_ESP8266_ATMODE__"* ]]; then
+    wlan_esp8266_atmode_enabled=1
+fi
+wlan_nina_w102_enabled=0
+if [[ "$choices" == *"__WLAN_NinaW102__"* ]]; then
+    wlan_nina_w102_enabled=1
+fi
 
 if (( can2040_enabled + ow_pio_enabled + dhtxx_pio_enabled > 2 )); then
     dialog --clear --msgbox \
@@ -555,6 +610,33 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$drv8825_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __DRV8825__ 1'
     fi
+    if [[ "$max485_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MAX485__ 1'
+    fi
+    if [[ "$iso1050_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ISO1050__ 1'
+    fi
+    if [[ "$sn65hvd230_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __sn65hvd230__ 1'
+    fi
+    if [[ "$i2c_slave_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __I2C_SLAVE__ 1'
+    fi
+    if [[ "$spi_slave_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __SPI_SLAVE__ 1'
+    fi
+    if [[ "$wlan_cyw43439_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WLAN_CYW43439__ 1'
+    fi
+    if [[ "$wlan_rtl8723_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WLAN_RTL8723__ 1'
+    fi
+    if [[ "$wlan_esp8266_atmode_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WLAN_ESP8266_ATMODE__ 1'
+    fi
+    if [[ "$wlan_nina_w102_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WLAN_NinaW102__ 1'
+    fi
     if [[ "$bridge_uart_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BRIDGE_UART__ 1'
         printf '%s\n' \
@@ -599,6 +681,12 @@ mkdir -p "$(dirname "$OUTPUT")"
             '#define APP_CAN2040_GPIO_RX_PIN 4u' \
             '#define APP_CAN2040_GPIO_TX_PIN 5u' \
             '#define APP_CAN2040_BITRATE 500000u'
+    fi
+    if [[ "$mcp2515_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MCP2515__ 1'
+    fi
+    if [[ "$w5x00_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __W5x00__ 1'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"

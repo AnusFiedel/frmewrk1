@@ -25,6 +25,22 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      ADISCY_CONFIG REGEX "^#define[ \t]+__ADISCY__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MAX485_CONFIG REGEX "^#define[ \t]+__MAX485__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CAN_TRANSCEIVER_CONFIG REGEX "^#define[ \t]+__(ISO1050|sn65hvd230)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     I2C_SLAVE_CONFIG REGEX "^#define[ \t]+__I2C_SLAVE__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SPI_SLAVE_CONFIG REGEX "^#define[ \t]+__SPI_SLAVE__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WLAN_CYW43439_CONFIG REGEX "^#define[ \t]+__WLAN_CYW43439__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WLAN_RTL8723_CONFIG REGEX "^#define[ \t]+__WLAN_RTL8723__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WLAN_ESP8266_ATMODE_CONFIG REGEX "^#define[ \t]+__WLAN_ESP8266_ATMODE__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WLAN_NINA_W102_CONFIG REGEX "^#define[ \t]+__WLAN_NinaW102__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      RTC_CONFIG REGEX "^#define[ \t]+__(ds1307|ds3231)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BMP280_CONFIG REGEX "^#define[ \t]+__(BMP280|BME280)__[ \t]+1")
@@ -110,6 +126,10 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      LD2410_CONFIG REGEX "^#define[ \t]+__LD2410__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      CAN2040_CONFIG REGEX "^#define[ \t]+__CAN2040__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MCP2515_CONFIG REGEX "^#define[ \t]+__MCP2515__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     W5X00_CONFIG REGEX "^#define[ \t]+__W5x00__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      OW_PIO_CONFIG REGEX "^#define[ \t]+__OW_PIO__[ \t]+1")
 
@@ -390,6 +410,20 @@ if(PICO_SDK_PATH)
             hardware_spi
         )
     endif()
+    if(MCP2515_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/mcp2515.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(W5X00_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/w5500.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
     if(WS2812_CONFIG OR WS2812_RING_CONFIG OR WS2812_MATRIX_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ws2812.c)
         if(WS2812_RING_CONFIG)
@@ -435,9 +469,21 @@ if(PICO_SDK_PATH)
         target_sources(frmewrk1_pico PRIVATE src/uart_bridge.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
     endif()
+    if(MAX485_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/max485.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
+    endif()
     if(BRIDGE_I2C_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/uart_i2c_bridge.c)
         target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_i2c
+            hardware_irq
+        )
+    endif()
+    if(I2C_SLAVE_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/i2c_slave_device.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
             hardware_i2c
             hardware_irq
         )
@@ -448,6 +494,38 @@ if(PICO_SDK_PATH)
             hardware_spi
             hardware_irq
         )
+    endif()
+    if(SPI_SLAVE_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/spi_slave_device.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_irq
+            hardware_spi
+        )
+    endif()
+    if(WLAN_CYW43439_CONFIG)
+        if(NOT TARGET pico_cyw43_arch_lwip_threadsafe_background)
+            message(FATAL_ERROR
+                "__WLAN_CYW43439__ requires a Pico W-compatible board with "
+                "pico_cyw43_arch_lwip_threadsafe_background")
+        endif()
+        target_sources(frmewrk1_pico PRIVATE src/wlan_cyw43439.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            pico_cyw43_arch_lwip_threadsafe_background
+        )
+    endif()
+    if(WLAN_RTL8723_CONFIG OR WLAN_ESP8266_ATMODE_CONFIG OR
+       WLAN_NINA_W102_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wlan_at_uart.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_uart)
+    endif()
+    if(WLAN_RTL8723_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wlan_rtl8723.c)
+    endif()
+    if(WLAN_ESP8266_ATMODE_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wlan_esp8266_at.c)
+    endif()
+    if(WLAN_NINA_W102_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wlan_nina_w102.c)
     endif()
     if(LD2410_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ld2410.c)
@@ -479,6 +557,10 @@ if(PICO_SDK_PATH)
         )
         set_source_files_properties("${CAN2040_PATH}/src/can2040.c"
             PROPERTIES COMPILE_OPTIONS "-O2")
+    endif()
+    if(CAN_TRANSCEIVER_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/can_transceiver.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
     endif()
     if(OW_PIO_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/onewire_pio.c)
