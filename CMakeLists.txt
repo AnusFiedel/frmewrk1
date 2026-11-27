@@ -29,7 +29,13 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BMP180_CONFIG REGEX "^#define[ \t]+__(BMP085|BMP180)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BH1750_CONFIG REGEX "^#define[ \t]+__BH1750__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MAX318XX_CONFIG REGEX "^#define[ \t]+__(MAX31865|MAX31855|MAX6675)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      DHT_CONFIG REGEX "^#define[ \t]+__DHT(11|22)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     DHT_PIO_CONFIG REGEX "^#define[ \t]+__DHTXX_PIO__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      DS18B20_CONFIG REGEX "^#define[ \t]+__DS18b20__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -45,7 +51,9 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      PIR_CONFIG REGEX "^#define[ \t]+__PIR__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
-     WS2812_CONFIG REGEX "^#define[ \t]+__WS2812__[ \t]+1")
+     HCSR04_CONFIG REGEX "^#define[ \t]+__HCSR04__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WS2812_CONFIG REGEX "^#define[ \t]+__(WS2812|WS2812_PIO)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WS2812_RING_CONFIG REGEX "^#define[ \t]+__WS2812_RING__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -72,11 +80,26 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BRIDGE_I2C_CONFIG REGEX "^#define[ \t]+__BRIDGE_i2C__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BRIDGE_SPI_CONFIG REGEX "^#define[ \t]+__BRIDGE_SPI__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LD2410_CONFIG REGEX "^#define[ \t]+__LD2410__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CAN2040_CONFIG REGEX "^#define[ \t]+__CAN2040__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     OW_PIO_CONFIG REGEX "^#define[ \t]+__OW_PIO__[ \t]+1")
+
+if(CAN2040_CONFIG AND OW_PIO_CONFIG AND DHT_PIO_CONFIG)
+    message(FATAL_ERROR
+        "__CAN2040__, __OW_PIO__, and __DHTXX_PIO__ require three PIO blocks; "
+        "the RP2040 provides two")
+endif()
 
 if((BRIDGE_UART_CONFIG AND BRIDGE_I2C_CONFIG) OR
    (BRIDGE_UART_CONFIG AND BRIDGE_SPI_CONFIG) OR
    (BRIDGE_I2C_CONFIG AND BRIDGE_SPI_CONFIG))
     message(FATAL_ERROR "Only one UART bridge may be enabled at a time")
+endif()
+if(BRIDGE_UART_CONFIG AND LD2410_CONFIG)
+    message(FATAL_ERROR "__BRIDGE_UART__ uses both UARTs; disable it for __LD2410__")
 endif()
 
 if(BUILD_HOST_TESTS)
@@ -212,8 +235,21 @@ if(PICO_SDK_PATH)
     if(BMP180_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/bmp180.c)
     endif()
+    if(DHT_CONFIG OR DHT_PIO_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/dht_decode.c)
+    endif()
     if(DHT_CONFIG)
-        target_sources(frmewrk1_pico PRIVATE src/dht.c src/dht_decode.c)
+        target_sources(frmewrk1_pico PRIVATE src/dht.c)
+    endif()
+    if(DHT_PIO_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/dht_pio.c)
+        pico_generate_pio_header(frmewrk1_pico
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/dhtxx_pio.pio")
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_clocks
+            hardware_gpio
+            hardware_pio
+        )
     endif()
     if(DS18B20_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ds18b20.c src/ds18b20_decode.c)
@@ -227,6 +263,20 @@ if(PICO_SDK_PATH)
     endif()
     if(BTN_CONFIG OR MULTI_BTN_CONFIG OR PIR_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/button.c)
+    endif()
+    if(HCSR04_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/hcsr04.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
+    endif()
+    if(BH1750_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/bh1750.c)
+    endif()
+    if(MAX318XX_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/max318xx.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
     endif()
     if(WS2812_CONFIG OR WS2812_RING_CONFIG OR WS2812_MATRIX_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ws2812.c)
@@ -287,8 +337,49 @@ if(PICO_SDK_PATH)
             hardware_irq
         )
     endif()
-    if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR ADXL345_CONFIG OR
-       MPU6050_CONFIG OR BNO055_CONFIG)
+    if(LD2410_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/ld2410.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
+    endif()
+    if(CAN2040_CONFIG)
+        if(NOT CAN2040_PATH AND DEFINED ENV{CAN2040_PATH})
+            set(CAN2040_PATH "$ENV{CAN2040_PATH}")
+        endif()
+        if(NOT CAN2040_PATH OR
+           NOT EXISTS "${CAN2040_PATH}/src/can2040.c" OR
+           NOT EXISTS "${CAN2040_PATH}/src/can2040.h")
+            message(FATAL_ERROR
+                "__CAN2040__ requires -DCAN2040_PATH=/path/to/can2040 "
+                "or the CAN2040_PATH environment variable")
+        endif()
+        target_sources(frmewrk1_pico PRIVATE
+            src/can2040_task.c
+            "${CAN2040_PATH}/src/can2040.c"
+        )
+        target_include_directories(frmewrk1_pico PRIVATE
+            "${CAN2040_PATH}/src"
+        )
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_clocks
+            hardware_gpio
+            hardware_irq
+            hardware_pio
+        )
+        set_source_files_properties("${CAN2040_PATH}/src/can2040.c"
+            PROPERTIES COMPILE_OPTIONS "-O2")
+    endif()
+    if(OW_PIO_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/onewire_pio.c)
+        pico_generate_pio_header(frmewrk1_pico
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/onewire_pio.pio")
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_clocks
+            hardware_gpio
+            hardware_pio
+        )
+    endif()
+    if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR BH1750_CONFIG OR
+       ADXL345_CONFIG OR MPU6050_CONFIG OR BNO055_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
     endif()

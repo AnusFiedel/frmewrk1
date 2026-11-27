@@ -3,6 +3,7 @@
 #if defined(__PICO__) && (defined(__ds1307__) || defined(__ds3231__) || \
                           defined(__BMP280__) || defined(__BME280__) || \
                           defined(__BMP085__) || defined(__BMP180__) || \
+                          defined(__BH1750__) || \
                           defined(__ADXL345__) || defined(__MPU6050__) || \
                           defined(__BNO055__))
 
@@ -68,6 +69,32 @@ bool pico_i2c_write_registers(void *context, uint8_t address, uint8_t reg,
     return i2c_write_blocking_until(
         bus->instance, address, buffer, (size_t)length + 1u, false,
         make_timeout_time_us(bus->timeout_us)) == (int)length + 1;
+}
+
+bool pico_i2c_read_raw(void *context, uint8_t address, uint8_t *data,
+                       uint8_t length)
+{
+    pico_i2c_bus_t *bus = context;
+    if (bus == NULL || bus->instance == NULL || data == NULL || length == 0u) {
+        return false;
+    }
+
+    return i2c_read_blocking_until(
+        bus->instance, address, data, length, false,
+        make_timeout_time_us(bus->timeout_us)) == (int)length;
+}
+
+bool pico_i2c_write_raw(void *context, uint8_t address, const uint8_t *data,
+                        uint8_t length)
+{
+    pico_i2c_bus_t *bus = context;
+    if (bus == NULL || bus->instance == NULL || data == NULL || length == 0u) {
+        return false;
+    }
+
+    return i2c_write_blocking_until(
+        bus->instance, address, data, length, false,
+        make_timeout_time_us(bus->timeout_us)) == (int)length;
 }
 
 #endif

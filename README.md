@@ -101,6 +101,19 @@ waits use the supplied millisecond clock, so the task can sleep instead of
 busy-waiting. Results use hundredths of a degree Celsius and Pa. The Pico
 adapter can be bound through its register-read/write callbacks.
 
+## Optional BH1750 ambient-light sensor
+
+`__BH1750__` enables the non-blocking one-shot driver. Initialize it with
+address `BH1750_ADDRESS_LOW` (`0x23`) or `BH1750_ADDRESS_HIGH` (`0x5c`), a
+resolution mode, and MTreg (31-254; default 69). Bind `pico_i2c_read_raw()` and
+`pico_i2c_write_raw()` to the shared I2C bus, then call
+`bh1750_start_measurement()` and poll `bh1750_poll()` with the current
+millisecond tick. Polling reports pending until the conversion completes;
+ready samples contain the raw count and illuminance in milli-lux. High
+resolution mode 2 reports twice the count per lux and is scaled accordingly.
+The sensor uses one-time conversions, so each completed sample needs a new
+start call.
+
 ## Optional DHT11/DHT22 drivers
 
 `__DHT11__` and `__DHT22__` enable the GPIO driver. Initialize it with the
@@ -110,6 +123,34 @@ and humidity in hundredths of their respective units. Use an external data
 pull-up. The timing-critical capture masks interrupts briefly; use the PIO
 variant for applications that cannot tolerate that latency.
 
+`__DHTXX_PIO__` enables `dht_pio_t` pulse capture without masking interrupts.
+Choose `DHT_MODEL_11` or `DHT_MODEL_22` at initialization; this macro alone
+supports either model. `dht_pio_read()` enforces a two-second minimum interval
+and reuses the shared checksum and sample decoder. The default uses PIO1,
+state machine 1, GPIO 2; serialize access and reserve that state machine.
+CAN2040, PIO One-Wire, and DHT PIO cannot all be enabled together because
+CAN2040 and PIO One-Wire each reserve an entire PIO block.
+
+## Optional MAX31865/MAX31855/MAX6675 converters
+
+The matching `__MAX31865__`, `__MAX31855__`, and `__MAX6675__` macros enable a
+shared SPI driver. MAX31855 samples include thermocouple and cold-junction
+temperatures; MAX6675 reports thermocouple temperature and open-probe status;
+MAX31865 reports RTD temperature, resistance, and fault status. Readings use
+centi-degrees Celsius, and `sample.valid` separates sensor faults from SPI
+transfer failures. MAX31855 fault status includes the fault flag in bit 7;
+other fault bits are device-specific.
+
+Initialize with `max318xx_init()` or use the default SPI0 pins (MISO/SCK/MOSI
+16/18/19, CS GPIO 17, 1 MHz) with `max318xx_init_default()`. For MAX31865,
+configure nominal and reference resistance, wiring count, and mains filter;
+defaults in the helper are Pt100 and 430 ohms. Calls are synchronous and must
+be serialized with other users of that SPI peripheral. MAX31865 reads return
+not-ready until its initial conversion has settled (about 100 ms). Set
+`three_wire` for 3-wire RTDs; the cleared bit supports 2- or 4-wire wiring.
+`fifty_hz` selects the 50 Hz filter; its default selects 60 Hz. Pass
+`APP_MAX318XX_CS_PIN` as the `chip_select_pin` argument to use the menu default.
+
 ## Optional DS18B20 One-Wire bus
 
 `__DS18b20__` enables GPIO One-Wire ROM discovery for up to eight devices per
@@ -118,6 +159,18 @@ device by ROM and validates its scratchpad CRC. Conversion is asynchronous:
 start it with `ds18b20_start_conversion()` and poll until ready. Temperature
 is reported in milli-degrees Celsius. Use external VDD and an external
 One-Wire pull-up; parasitic-power strong-pull-up mode is not implemented.
+
+## Optional PIO One-Wire bus
+
+`__OW_PIO__` enables PIO-timed One-Wire reset, presence detection, bit, and
+byte operations through `onewire_pio_t`. The default is PIO1, state machine 0,
+GPIO 2; `onewire_pio_init_default()` uses those settings. Read and write bits
+are transferred LSB-first. Serialize access to each instance because PIO FIFO
+transactions are synchronous. The program occupies the full 32-instruction
+PIO memory block, so reserve that entire PIO block for One-Wire. The primitives
+do not implement ROM search or strong pull-up for parasite-powered devices.
+Provide an external pull-up to 3.3 V and adjust the defaults if another PIO
+module uses that block.
 
 ## Optional sensor metrics and alarms
 
@@ -167,6 +220,21 @@ The task receives motion-start and motion-clear transitions with the sensor
 ID and timestamp, so it can forward alarms to the CLI without doing I/O in
 the ISR.
 
+## Optional HC-SR04 ultrasonic sensor
+
+`__HCSR04__` enables a periodic FreeRTOS task that triggers an HC-SR04 and
+measures its echo pulse. Samples report distance in millimeters, a timestamp,
+and a status distinguishing valid readings, missing rising edges, and an echo
+line stuck high. The default trigger/echo pins are GPIO 2/3; configure a
+`hcsr04_t` with `hcsr04_init(&sensor, APP_HCSR04_TRIGGER_PIN,
+APP_HCSR04_ECHO_PIN, APP_HCSR04_TIMEOUT_US, APP_HCSR04_INTERVAL_MS)` and start
+it with `hcsr04_start_task()`. Wait for the task handle to clear after stopping
+before reusing its pins. The task polls the echo line during each measurement,
+so no GPIO IRQ callback is installed. Keep the measurement interval at least
+60 ms to avoid overlapping pings from one sensor; coordinate multiple sensors
+so their pings do not overlap. HC-SR04 echo output is 5 V; use a voltage
+divider or level shifter before connecting it to the RP2040.
+
 ## Optional WS2812 strips
 
 `__WS2812__` enables a PIO-driven RGB LED strip driver. Supply caller-owned
@@ -174,6 +242,9 @@ pixel storage, a free PIO state machine, and the data GPIO when initializing a
 strip. Set RGB values with `ws2812_set_pixel()` and transmit them with
 `ws2812_show()`. Each instance can control a separate strip; the output order
 is GRB as required by WS2812 devices.
+
+`__WS2812_PIO__` is an alternative feature macro for the same PIO strip driver;
+it does not add a separate backend or change the API.
 
 `__WS2812_RING__` provides a fixed 12-LED ring wrapper with its own pixel
 buffer. It uses the same PIO strip driver and exposes indexed RGB updates,
@@ -326,15 +397,53 @@ frames, transfer failures, and response failures are available through
 `uart_spi_bridge_get_stats()`. Only one of the UART, UART/I²C, or UART/SPI
 bridge modes may be enabled at a time.
 
+## Optional LD2410 radar
+
+`__LD2410__` enables a UART RX-interrupt driver and FreeRTOS reporting task.
+The default is UART1 GPIO 4/5 at 256000 baud, 8N1, leaving the default frame
+receiver on UART0 available. Initialize the driver and start its task from the
+application; the callback receives target state, moving/stationary distances
+in cm, energy values, detection distance, and a millisecond timestamp. The
+parser accepts the normal `F4 F3 F2 F1 ... F8 F7 F6 F5` target-report frames
+(data type `0x02`) and ignores other report types.
+
+The UART RX ISR feeds a stream buffer; dropped UART bytes and malformed frames
+are reported by `ld2410_get_stats()`. The sensor must already be configured to
+emit normal reports. Stop the task and wait for its handle to clear before
+reusing its UART. Configure a different UART/pin pair if another enabled
+module uses UART1.
+
+## Optional CAN2040 PIO CAN bus
+
+`__CAN2040__` enables a FreeRTOS task wrapper around the upstream can2040
+software CAN 2.0 implementation. It uses PIO0 by default, RX/TX GPIO 4/5, and
+500 kbit/s; connect those pins to a CAN transceiver, not directly to the bus.
+The PIO IRQ callback copies RX, TX, and error events into a fixed-size
+single-producer/single-consumer ring; the application callback runs in task
+context. Initialize with `can2040_device_init()` using the `APP_CAN2040_*`
+settings, then start with `can2040_device_start_task()`. Use
+`can2040_device_send()` from task context and check its return value;
+event-ring overflows are reported by `can2040_device_get_statistics()`. Stop
+the task and wait for its handle to clear before deinitializing. Only one
+instance per PIO block is allowed, and this driver owns that block's IRQ 0.
+Keep its PIO state machine and IRQ resources exclusive, and ensure the CAN IRQ
+has sufficiently low latency.
+
+The upstream library is not vendored. Set `CAN2040_PATH` to an external
+can2040 checkout (or pass `-DCAN2040_PATH=/path/to/can2040` to CMake); the
+library source is compiled with `-O2`. Upstream can2040 is GPLv3-licensed, so
+review the license obligations for firmware that links it.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
-target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, DHT, DS18B20,
-sensor metrics, min/max alarms, and ADC sensors, plus payload-size and
-UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, WS2812
-strips, a 12-LED ring, an 8x8 matrix, single-coil and latching relays, and the
-ADXL345 accelerometer, MPU6050 IMU, BNO055 fusion IMU, HX711 load-cell ADC,
-A4988, and DRV8825 stepper drivers.
+target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, BH1750, DHT GPIO/PIO,
+DS18B20, PIO One-Wire, sensor metrics, min/max alarms, ADC sensors, payload-size
+and UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, HC-SR04,
+MAX31865/MAX31855/MAX6675, WS2812 strips/PIO, a 12-LED ring, an 8x8 matrix,
+single-coil and latching relays, LD2410, ADXL345 accelerometer, MPU6050 IMU,
+BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, and
+CAN2040.
 The UART bridge options use the standard UART0/UART1 pin pairs, with the
 UART/I2C and UART/SPI master bridges as alternatives.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`

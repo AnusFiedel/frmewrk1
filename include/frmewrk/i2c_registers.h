@@ -10,5 +10,9 @@ typedef bool (*i2c_register_read_fn)(void *context, uint8_t address,
 typedef bool (*i2c_register_write_fn)(void *context, uint8_t address,
                                       uint8_t reg, const uint8_t *data,
                                       uint8_t length);
+typedef bool (*i2c_raw_read_fn)(void *context, uint8_t address,
+                                uint8_t *data, uint8_t length);
+typedef bool (*i2c_raw_write_fn)(void *context, uint8_t address,
+                                 const uint8_t *data, uint8_t length);
 
 #endif

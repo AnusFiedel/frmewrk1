@@ -1,0 +1,17 @@
+.program dhtxx_pio
+.wrap_target
+    pull block
+    wait 0 pin 0
+    wait 1 pin 0
+    wait 0 pin 0
+    set x, 39
+
+bit_loop:
+    wait 1 pin 0
+    nop [31]
+    nop [15]
+    in pins, 1
+    wait 0 pin 0
+    jmp x-- bit_loop
+    push block
+.wrap

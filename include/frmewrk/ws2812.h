@@ -3,8 +3,8 @@
 
 #include "frmewrk/config.h"
 
-#if defined(__WS2812__) || defined(__WS2812_RING__) || \
-    defined(__WS2812_MATRIX__)
+#if defined(__WS2812__) || defined(__WS2812_PIO__) || \
+    defined(__WS2812_RING__) || defined(__WS2812_MATRIX__)
 
 #include "hardware/pio.h"
 

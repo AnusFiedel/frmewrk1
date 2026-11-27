@@ -66,16 +66,24 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __BME280__ "BME280 temperature/pressure/humidity sensor" off \
     __BMP085__ "BMP085 temperature/pressure sensor" off \
     __BMP180__ "BMP180 temperature/pressure sensor" off \
+    __BH1750__ "BH1750 digital ambient light sensor" off \
     __DHT11__ "DHT11 GPIO temperature/humidity sensor" off \
     __DHT22__ "DHT22 GPIO temperature/humidity sensor" off \
+    __DHTXX_PIO__ "DHT11/DHT22 PIO pulse capture" off \
     __DS18b20__ "DS18B20 multi-device One-Wire bus" off \
+    __OW_PIO__ "PIO-timed One-Wire bus primitives" off \
     __SEN_AVG__ "Sensor average, trend and 10-sample history" off \
     __SEN_MINMAX__ "Per-sensor minimum/maximum alarm states" off \
     __ADC__ "RP2040 ADC channels with per-channel oversampling" off \
     __BTN__ "GPIO buttons with ISR, debounce and task events" off \
     __MULTI_BTN__ "Click, double/triple-click and long-click events" off \
     __PIR__ "PIR motion detection with ISR and task events" off \
+    __HCSR04__ "HC-SR04 ultrasonic distance sensor task" off \
+    __MAX31865__ "MAX31865 RTD-to-digital converter" off \
+    __MAX31855__ "MAX31855 thermocouple-to-digital converter" off \
+    __MAX6675__ "MAX6675 thermocouple-to-digital converter" off \
     __WS2812__ "PIO-driven addressable RGB LED strips" off \
+    __WS2812_PIO__ "WS2812 PIO transport macro (same strip driver)" off \
     __WS2812_RING__ "12-LED WS2812 ring helper" off \
     __WS2812_MATRIX__ "8x8 WS2812 RGB matrix helper" off \
     __RELAY__ "GPIO relay on/off, pulse and delayed timer" off \
@@ -89,6 +97,8 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __BRIDGE_UART__ "Bidirectional UART0 <> UART1 bridge task" off \
     __BRIDGE_i2C__ "UART framed I2C master bridge with IRQ and worker task" off \
     __BRIDGE_SPI__ "UART framed SPI master bridge with IRQ and worker task" off \
+    __LD2410__ "LD2410 radar UART parser and notification task" off \
+    __CAN2040__ "CAN 2.0 bus via can2040 PIO implementation" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -127,6 +137,10 @@ bmp180_enabled=0
 if [[ "$choices" == *"__BMP180__"* ]]; then
     bmp180_enabled=1
 fi
+bh1750_enabled=0
+if [[ "$choices" == *"__BH1750__"* ]]; then
+    bh1750_enabled=1
+fi
 dht11_enabled=0
 if [[ "$choices" == *"__DHT11__"* ]]; then
     dht11_enabled=1
@@ -135,9 +149,17 @@ dht22_enabled=0
 if [[ "$choices" == *"__DHT22__"* ]]; then
     dht22_enabled=1
 fi
+dhtxx_pio_enabled=0
+if [[ "$choices" == *"__DHTXX_PIO__"* ]]; then
+    dhtxx_pio_enabled=1
+fi
 ds18b20_enabled=0
 if [[ "$choices" == *"__DS18b20__"* ]]; then
     ds18b20_enabled=1
+fi
+ow_pio_enabled=0
+if [[ "$choices" == *"__OW_PIO__"* ]]; then
+    ow_pio_enabled=1
 fi
 sen_avg_enabled=0
 if [[ "$choices" == *"__SEN_AVG__"* ]]; then
@@ -163,9 +185,29 @@ pir_enabled=0
 if [[ "$choices" == *"__PIR__"* ]]; then
     pir_enabled=1
 fi
+hcsr04_enabled=0
+if [[ "$choices" == *"__HCSR04__"* ]]; then
+    hcsr04_enabled=1
+fi
+max31865_enabled=0
+if [[ "$choices" == *"__MAX31865__"* ]]; then
+    max31865_enabled=1
+fi
+max31855_enabled=0
+if [[ "$choices" == *"__MAX31855__"* ]]; then
+    max31855_enabled=1
+fi
+max6675_enabled=0
+if [[ "$choices" == *"__MAX6675__"* ]]; then
+    max6675_enabled=1
+fi
 ws2812_enabled=0
 if [[ "$choices" == *"__WS2812__"* ]]; then
     ws2812_enabled=1
+fi
+ws2812_pio_enabled=0
+if [[ "$choices" == *"__WS2812_PIO__"* ]]; then
+    ws2812_pio_enabled=1
 fi
 ws2812_ring_enabled=0
 if [[ "$choices" == *"__WS2812_RING__"* ]]; then
@@ -219,9 +261,28 @@ bridge_spi_enabled=0
 if [[ "$choices" == *"__BRIDGE_SPI__"* ]]; then
     bridge_spi_enabled=1
 fi
+ld2410_enabled=0
+if [[ "$choices" == *"__LD2410__"* ]]; then
+    ld2410_enabled=1
+fi
+can2040_enabled=0
+if [[ "$choices" == *"__CAN2040__"* ]]; then
+    can2040_enabled=1
+fi
+
+if (( can2040_enabled + ow_pio_enabled + dhtxx_pio_enabled > 2 )); then
+    dialog --clear --msgbox \
+        "CAN2040, PIO One-Wire, and DHT PIO need three PIO blocks together." \
+        7 72
+    exit 1
+fi
 
 if (( bridge_uart_enabled + bridge_i2c_enabled + bridge_spi_enabled > 1 )); then
     dialog --clear --msgbox "Select only one UART bridge." 7 42
+    exit 1
+fi
+if [[ "$bridge_uart_enabled" -eq 1 && "$ld2410_enabled" -eq 1 ]]; then
+    dialog --clear --msgbox "The UART bridge uses both UARTs; disable it for LD2410." 7 68
     exit 1
 fi
 
@@ -280,14 +341,37 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$bmp180_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BMP180__ 1'
     fi
+    if [[ "$bh1750_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BH1750__ 1'
+    fi
     if [[ "$dht11_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __DHT11__ 1'
     fi
     if [[ "$dht22_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __DHT22__ 1'
     fi
+    if [[ "$dhtxx_pio_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __DHTXX_PIO__ 1'
+        dhtxx_pio_index=1
+        dhtxx_pio_gpio=2
+        if [[ "$ow_pio_enabled" -eq 1 ]]; then
+            dhtxx_pio_index=0
+            dhtxx_pio_gpio=3
+        fi
+        printf '%s\n' \
+            "#define APP_DHTXX_PIO_INDEX ${dhtxx_pio_index}u" \
+            '#define APP_DHTXX_PIO_STATE_MACHINE 1u' \
+            "#define APP_DHTXX_PIO_GPIO ${dhtxx_pio_gpio}u"
+    fi
     if [[ "$ds18b20_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __DS18b20__ 1'
+    fi
+    if [[ "$ow_pio_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __OW_PIO__ 1'
+        printf '%s\n' \
+            '#define APP_OW_PIO_INDEX 1u' \
+            '#define APP_OW_PIO_STATE_MACHINE 0u' \
+            '#define APP_OW_PIO_GPIO 2u'
     fi
     if [[ "$sen_avg_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __SEN_AVG__ 1'
@@ -307,8 +391,35 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$pir_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __PIR__ 1'
     fi
+    if [[ "$hcsr04_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __HCSR04__ 1'
+        printf '%s\n' \
+            '#define APP_HCSR04_TRIGGER_PIN 2u' \
+            '#define APP_HCSR04_ECHO_PIN 3u'
+    fi
+    if [[ "$max31865_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MAX31865__ 1'
+    fi
+    if [[ "$max31855_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MAX31855__ 1'
+    fi
+    if [[ "$max6675_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MAX6675__ 1'
+    fi
+    if (( max31865_enabled + max31855_enabled + max6675_enabled > 0 )); then
+        printf '%s\n' \
+            '#define APP_MAX318XX_SPI_INDEX 0u' \
+            '#define APP_MAX318XX_MISO_PIN 16u' \
+            '#define APP_MAX318XX_SCK_PIN 18u' \
+            '#define APP_MAX318XX_MOSI_PIN 19u' \
+            '#define APP_MAX318XX_CS_PIN 17u' \
+            '#define APP_MAX318XX_SPI_BAUD_RATE 1000000u'
+    fi
     if [[ "$ws2812_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WS2812__ 1'
+    fi
+    if [[ "$ws2812_pio_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WS2812_PIO__ 1'
     fi
     if [[ "$ws2812_ring_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WS2812_RING__ 1'
@@ -369,6 +480,21 @@ mkdir -p "$(dirname "$OUTPUT")"
             '#define APP_BRIDGE_SPI_SCK_PIN 18u' \
             '#define APP_BRIDGE_SPI_MOSI_PIN 19u' \
             '#define APP_BRIDGE_SPI_CS_PIN 17u'
+    fi
+    if [[ "$ld2410_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __LD2410__ 1'
+        printf '%s\n' \
+            '#define APP_LD2410_UART_INDEX 1u' \
+            '#define APP_LD2410_UART_TX_PIN 4u' \
+            '#define APP_LD2410_UART_RX_PIN 5u'
+    fi
+    if [[ "$can2040_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __CAN2040__ 1'
+        printf '%s\n' \
+            '#define APP_CAN2040_PIO_INDEX 0u' \
+            '#define APP_CAN2040_GPIO_RX_PIN 4u' \
+            '#define APP_CAN2040_GPIO_TX_PIN 5u' \
+            '#define APP_CAN2040_BITRATE 500000u'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"

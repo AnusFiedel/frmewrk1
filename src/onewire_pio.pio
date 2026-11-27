@@ -1,0 +1,48 @@
+.program onewire_pio
+    set y, 1
+.wrap_target
+    pull block
+    out x, 2
+    jmp !x reset_slot
+    jmp x!=y read_slot
+    out x, 1
+    jmp !x write_zero
+
+write_one:
+    set pindirs, 1 [5]
+    set pindirs, 0 [31]
+    nop [31]
+    jmp operation_done
+
+write_zero:
+    set pindirs, 1 [31]
+    nop [27]
+    set pindirs, 0 [9]
+    jmp operation_done
+
+read_slot:
+    set pindirs, 1 [5]
+    set pindirs, 0 [8]
+    in pins, 1
+    nop [31]
+    nop [31]
+    jmp operation_done
+
+reset_slot:
+    set pindirs, 1 [31]
+    set x, 13
+reset_low:
+    jmp x-- reset_low [31]
+    set pindirs, 0
+    set x, 1
+presence_delay:
+    jmp x-- presence_delay [31]
+    nop [3]
+    in pins, 1
+    set x, 7
+reset_recovery:
+    jmp x-- reset_recovery [31]
+
+operation_done:
+    push block
+.wrap

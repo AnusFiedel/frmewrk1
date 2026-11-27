@@ -6,6 +6,7 @@
 #if defined(__PICO__) && (defined(__ds1307__) || defined(__ds3231__) || \
                           defined(__BMP280__) || defined(__BME280__) || \
                           defined(__BMP085__) || defined(__BMP180__) || \
+                          defined(__BH1750__) || \
                           defined(__ADXL345__) || defined(__MPU6050__) || \
                           defined(__BNO055__))
 
@@ -28,6 +29,10 @@ bool pico_i2c_read_registers(void *context, uint8_t address, uint8_t reg,
                              uint8_t *data, uint8_t length);
 bool pico_i2c_write_registers(void *context, uint8_t address, uint8_t reg,
                               const uint8_t *data, uint8_t length);
+bool pico_i2c_read_raw(void *context, uint8_t address, uint8_t *data,
+                       uint8_t length);
+bool pico_i2c_write_raw(void *context, uint8_t address, const uint8_t *data,
+                        uint8_t length);
 
 #endif
 

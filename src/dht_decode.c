@@ -1,6 +1,6 @@
 #include "frmewrk/dht.h"
 
-#if defined(__DHT11__) || defined(__DHT22__)
+#if defined(__DHT11__) || defined(__DHT22__) || defined(__DHTXX_PIO__)
 
 bool dht_decode_frame(dht_model_t model, const uint8_t bytes[5],
                       dht_sample_t *sample)
@@ -12,7 +12,7 @@ bool dht_decode_frame(dht_model_t model, const uint8_t bytes[5],
 
     dht_sample_t result;
     if (model == DHT_MODEL_11) {
-#ifndef __DHT11__
+#if !defined(__DHT11__) && !defined(__DHTXX_PIO__)
         return false;
 #else
         if (bytes[1] > 9u || bytes[3] > 9u ||
@@ -25,7 +25,7 @@ bool dht_decode_frame(dht_model_t model, const uint8_t bytes[5],
             (int16_t)((uint16_t)bytes[2] * 100u + (uint16_t)bytes[3] * 10u);
 #endif
     } else if (model == DHT_MODEL_22) {
-#ifndef __DHT22__
+#if !defined(__DHT22__) && !defined(__DHTXX_PIO__)
         return false;
 #else
         const uint16_t humidity =

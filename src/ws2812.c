@@ -1,8 +1,8 @@
 #include "frmewrk/ws2812.h"
 
 #if defined(__PICO__) && \
-    (defined(__WS2812__) || defined(__WS2812_RING__) || \
-     defined(__WS2812_MATRIX__))
+    (defined(__WS2812__) || defined(__WS2812_PIO__) || \
+     defined(__WS2812_RING__) || defined(__WS2812_MATRIX__))
 
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
