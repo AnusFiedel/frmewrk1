@@ -38,6 +38,18 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      SEN_MINMAX_CONFIG REGEX "^#define[ \t]+__SEN_MINMAX__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      ADC_CONFIG REGEX "^#define[ \t]+__ADC__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BTN_CONFIG REGEX "^#define[ \t]+__BTN__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MULTI_BTN_CONFIG REGEX "^#define[ \t]+__MULTI_BTN__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     PIR_CONFIG REGEX "^#define[ \t]+__PIR__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WS2812_CONFIG REGEX "^#define[ \t]+__WS2812__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WS2812_RING_CONFIG REGEX "^#define[ \t]+__WS2812_RING__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WS2812_MATRIX_CONFIG REGEX "^#define[ \t]+__WS2812_MATRIX__[ \t]+1")
 
 if(BUILD_HOST_TESTS)
     enable_testing()
@@ -184,6 +196,24 @@ if(PICO_SDK_PATH)
     if(ADC_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/adc_sensor.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_adc)
+    endif()
+    if(BTN_CONFIG OR MULTI_BTN_CONFIG OR PIR_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/button.c)
+    endif()
+    if(WS2812_CONFIG OR WS2812_RING_CONFIG OR WS2812_MATRIX_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/ws2812.c)
+        if(WS2812_RING_CONFIG)
+            target_sources(frmewrk1_pico PRIVATE src/ws2812_ring.c)
+        endif()
+        if(WS2812_MATRIX_CONFIG)
+            target_sources(frmewrk1_pico PRIVATE src/ws2812_matrix.c)
+        endif()
+        pico_generate_pio_header(frmewrk1_pico
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/ws2812.pio")
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_pio
+            hardware_clocks
+        )
     endif()
     if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)

@@ -141,12 +141,55 @@ microseconds, then call `adc_sensor_read_raw()` for the averaged 12-bit result
 selector is shared; voltage scaling and sensor-specific conversion remain
 the application's responsibility.
 
+## Optional GPIO buttons
+
+`__BTN__` enables interrupt-driven GPIO buttons with configurable active level
+and debounce interval. Initialize one manager, register caller-owned `button_t`
+objects, and consume `button_event_t` values from a task with
+`button_manager_get_event()`. Events identify the configured `user_id`, pin,
+and timestamp; the task can forward them to the CLI or application alarm
+handler. Queue overflow is counted by `button_manager_dropped_events()`.
+This driver owns the RP2040 global GPIO callback, supports one manager, and
+configures an internal pull-up for active-low buttons or pull-down for
+active-high buttons.
+
+`__MULTI_BTN__` uses the same manager and event queue for click, double-click,
+triple-click, and long-click classification. Register each `multibutton_t`
+with debounce, multi-click-window, and long-click thresholds. Call
+`multibutton_process()` regularly from task context with the current
+millisecond uptime; long-click events are emitted while held, and single or
+double clicks wait for the multi-click window to expire. Triple-click events
+are emitted when the third press is released.
+
+`__PIR__` enables interrupt-driven PIR inputs through the same manager and
+queue. Register a `pir_sensor_t` with its active level and debounce interval.
+The task receives motion-start and motion-clear transitions with the sensor
+ID and timestamp, so it can forward alarms to the CLI without doing I/O in
+the ISR.
+
+## Optional WS2812 strips
+
+`__WS2812__` enables a PIO-driven RGB LED strip driver. Supply caller-owned
+pixel storage, a free PIO state machine, and the data GPIO when initializing a
+strip. Set RGB values with `ws2812_set_pixel()` and transmit them with
+`ws2812_show()`. Each instance can control a separate strip; the output order
+is GRB as required by WS2812 devices.
+
+`__WS2812_RING__` provides a fixed 12-LED ring wrapper with its own pixel
+buffer. It uses the same PIO strip driver and exposes indexed RGB updates,
+show, clear, and deinitialization.
+
+`__WS2812_MATRIX__` provides an 8x8 coordinate-based wrapper with a fixed
+64-pixel buffer. The origin is the top-left corner; select serpentine wiring
+at initialization to reverse the pixel direction on alternating rows.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
 target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, DHT, DS18B20,
 sensor metrics, min/max alarms, and ADC sensors, plus payload-size and
-UART-baud settings.
+UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, WS2812
+strips, a 12-LED ring, and an 8x8 matrix.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
 to generate the initial RP2040 defaults without `dialog`; `--help` shows its
 command-line options.

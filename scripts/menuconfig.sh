@@ -57,7 +57,7 @@ choice_file="$(mktemp)"
 trap 'rm -f "$choice_file"' EXIT
 
 if ! dialog --clear --title "frmewrk1 configuration" \
-    --checklist "Select enabled features (Space toggles, Enter confirms):" 22 76 14 \
+    --checklist "Select enabled features (Space toggles, Enter confirms):" 24 76 18 \
     __PICO__ "RP2040 / Pico SDK + FreeRTOS target" on \
     __MAC_L2__ "Bus idle, IFS, backoff/jitter and retry MAC" on \
     __ds1307__ "DS1307 RTC driver and 1 Hz IRQ output" off \
@@ -72,6 +72,12 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __SEN_AVG__ "Sensor average, trend and 10-sample history" off \
     __SEN_MINMAX__ "Per-sensor minimum/maximum alarm states" off \
     __ADC__ "RP2040 ADC channels with per-channel oversampling" off \
+    __BTN__ "GPIO buttons with ISR, debounce and task events" off \
+    __MULTI_BTN__ "Click, double/triple-click and long-click events" off \
+    __PIR__ "PIR motion detection with ISR and task events" off \
+    __WS2812__ "PIO-driven addressable RGB LED strips" off \
+    __WS2812_RING__ "12-LED WS2812 ring helper" off \
+    __WS2812_MATRIX__ "8x8 WS2812 RGB matrix helper" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -133,6 +139,30 @@ fi
 adc_enabled=0
 if [[ "$choices" == *"__ADC__"* ]]; then
     adc_enabled=1
+fi
+btn_enabled=0
+if [[ "$choices" == *"__BTN__"* ]]; then
+    btn_enabled=1
+fi
+multi_btn_enabled=0
+if [[ "$choices" == *"__MULTI_BTN__"* ]]; then
+    multi_btn_enabled=1
+fi
+pir_enabled=0
+if [[ "$choices" == *"__PIR__"* ]]; then
+    pir_enabled=1
+fi
+ws2812_enabled=0
+if [[ "$choices" == *"__WS2812__"* ]]; then
+    ws2812_enabled=1
+fi
+ws2812_ring_enabled=0
+if [[ "$choices" == *"__WS2812_RING__"* ]]; then
+    ws2812_ring_enabled=1
+fi
+ws2812_matrix_enabled=0
+if [[ "$choices" == *"__WS2812_MATRIX__"* ]]; then
+    ws2812_matrix_enabled=1
 fi
 
 if ! dialog --clear --title "Frame protocol" \
@@ -207,6 +237,24 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$adc_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __ADC__ 1'
+    fi
+    if [[ "$btn_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BTN__ 1'
+    fi
+    if [[ "$multi_btn_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MULTI_BTN__ 1'
+    fi
+    if [[ "$pir_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __PIR__ 1'
+    fi
+    if [[ "$ws2812_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WS2812__ 1'
+    fi
+    if [[ "$ws2812_ring_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WS2812_RING__ 1'
+    fi
+    if [[ "$ws2812_matrix_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WS2812_MATRIX__ 1'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"
