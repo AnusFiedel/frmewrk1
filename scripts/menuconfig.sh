@@ -83,6 +83,12 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __ADXL345__ "ADXL345 accelerometer with calibration and IRQ task" off \
     __MPU6050__ "MPU6050 6-axis IMU with calibration and IRQ task" off \
     __BNO055__ "BNO055 fusion IMU with calibration and IRQ task" off \
+    __HX711__ "HX711 load-cell ADC with tare and scale conversion" off \
+    __A4988__ "A4988 stepper driver with direction and microstep control" off \
+    __DRV8825__ "DRV8825 stepper driver with direction and microstep control" off \
+    __BRIDGE_UART__ "Bidirectional UART0 <> UART1 bridge task" off \
+    __BRIDGE_i2C__ "UART framed I2C master bridge with IRQ and worker task" off \
+    __BRIDGE_SPI__ "UART framed SPI master bridge with IRQ and worker task" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -188,6 +194,35 @@ fi
 bno055_enabled=0
 if [[ "$choices" == *"__BNO055__"* ]]; then
     bno055_enabled=1
+fi
+hx711_enabled=0
+if [[ "$choices" == *"__HX711__"* ]]; then
+    hx711_enabled=1
+fi
+a4988_enabled=0
+if [[ "$choices" == *"__A4988__"* ]]; then
+    a4988_enabled=1
+fi
+drv8825_enabled=0
+if [[ "$choices" == *"__DRV8825__"* ]]; then
+    drv8825_enabled=1
+fi
+bridge_uart_enabled=0
+if [[ "$choices" == *"__BRIDGE_UART__"* ]]; then
+    bridge_uart_enabled=1
+fi
+bridge_i2c_enabled=0
+if [[ "$choices" == *"__BRIDGE_i2C__"* ]]; then
+    bridge_i2c_enabled=1
+fi
+bridge_spi_enabled=0
+if [[ "$choices" == *"__BRIDGE_SPI__"* ]]; then
+    bridge_spi_enabled=1
+fi
+
+if (( bridge_uart_enabled + bridge_i2c_enabled + bridge_spi_enabled > 1 )); then
+    dialog --clear --msgbox "Select only one UART bridge." 7 42
+    exit 1
 fi
 
 if ! dialog --clear --title "Frame protocol" \
@@ -295,6 +330,45 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$bno055_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BNO055__ 1'
+    fi
+    if [[ "$hx711_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __HX711__ 1'
+    fi
+    if [[ "$a4988_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __A4988__ 1'
+    fi
+    if [[ "$drv8825_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __DRV8825__ 1'
+    fi
+    if [[ "$bridge_uart_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BRIDGE_UART__ 1'
+        printf '%s\n' \
+            '#define APP_BRIDGE_UART0_TX_PIN 0u' \
+            '#define APP_BRIDGE_UART0_RX_PIN 1u' \
+            '#define APP_BRIDGE_UART1_TX_PIN 4u' \
+            '#define APP_BRIDGE_UART1_RX_PIN 5u'
+    fi
+    if [[ "$bridge_i2c_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BRIDGE_i2C__ 1'
+        printf '%s\n' \
+            '#define APP_BRIDGE_I2C_UART_INDEX 0u' \
+            '#define APP_BRIDGE_I2C_UART_TX_PIN 0u' \
+            '#define APP_BRIDGE_I2C_UART_RX_PIN 1u' \
+            '#define APP_BRIDGE_I2C_INDEX 0u' \
+            '#define APP_BRIDGE_I2C_SDA_PIN 8u' \
+            '#define APP_BRIDGE_I2C_SCL_PIN 9u'
+    fi
+    if [[ "$bridge_spi_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BRIDGE_SPI__ 1'
+        printf '%s\n' \
+            '#define APP_BRIDGE_SPI_UART_INDEX 0u' \
+            '#define APP_BRIDGE_SPI_UART_TX_PIN 0u' \
+            '#define APP_BRIDGE_SPI_UART_RX_PIN 1u' \
+            '#define APP_BRIDGE_SPI_INDEX 0u' \
+            '#define APP_BRIDGE_SPI_MISO_PIN 16u' \
+            '#define APP_BRIDGE_SPI_SCK_PIN 18u' \
+            '#define APP_BRIDGE_SPI_MOSI_PIN 19u' \
+            '#define APP_BRIDGE_SPI_CS_PIN 17u'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"

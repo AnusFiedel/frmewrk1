@@ -241,6 +241,91 @@ to a GPIO ISR, and call `bno055_irq_isr()` there. The task then reports an
 interrupt event with the latched `INT_STATUS` byte and a fresh sample. Sensor-
 specific threshold/settings registers retain their device defaults.
 
+## Optional HX711 load-cell ADC
+
+`__HX711__` enables a GPIO-driven HX711 driver. Initialize it with DOUT, SCK,
+and gain/channel (`HX711_GAIN_A_128`, `HX711_GAIN_A_64`, or
+`HX711_GAIN_B_32`). Reads wait for DOUT-ready with a bounded timeout, decode
+the signed 24-bit sample, and keep each SCK high pulse below 50 microseconds
+with interrupts briefly disabled. The first conversion is discarded when a
+non-default gain is selected or changed, since the gain selection applies to
+the next conversion. Use `hx711_read_average()` and `hx711_tare()` for
+averaging/zeroing; `hx711_set_scale()` and `hx711_read_units()` convert using
+caller-calibrated counts per unit. Serialize access to each instance from task
+context; do not call the driver from an ISR.
+
+## Optional A4988/DRV8825 stepper drivers
+
+`__A4988__` and `__DRV8825__` enable the common GPIO step/dir driver. Initialize
+each motor with its step and direction GPIOs and optional enable/mode pins
+(`mode_pins` order: MS1/MS2/MS3 for A4988, M0/M1/M2 for DRV8825). The enable
+polarity and positive direction level are configurable. `stepper_set_microstep()`
+supports full through 1/16 step on A4988 and full through 1/32 on DRV8825;
+without mode pins, the driver starts in full-step mode. Motors with an enable
+pin start disabled and must be explicitly enabled before movement.
+
+`stepper_move_steps()` performs a blocking constant-period move: positive step
+counts use the configured positive direction, negative counts reverse it, and
+the requested period between step edges must be at least 6 microseconds. The
+function busy-waits, so serialize access to each motor and call it from an
+application task suited to blocking motion. Acceleration ramps, homing, and
+limit-switch handling are left to the application.
+
+## Optional UART0/UART1 bridge
+
+`__BRIDGE_UART__` replaces the default frame-receive task with a bidirectional
+raw-byte bridge between UART0 and UART1. The default pin pairs are UART0 TX/RX
+GPIO 0/1 and UART1 TX/RX GPIO 4/5, at `APP_UART_BAUD_RATE`; generated settings
+can be edited in `config.h`. The bridge uses separate caller-owned ring buffers
+for both directions and UART RX interrupts to avoid polling loss. The default
+buffers hold up to 511 queued bytes per direction; buffer overflow is counted
+by `uart_bridge_get_dropped_bytes()`. The bridge owns both UART peripherals and
+registers shared RX IRQ handlers while active. `uart_bridge_stop_task()`
+requests asynchronous shutdown; wait for its task handle to clear before
+restarting or reusing the bridge. It uses 8N1 with no hardware flow control, so
+both ends should use matching baud rates and sustained input must not exceed
+the opposite UART's transmit capacity.
+
+## Optional UART/I2C master bridge
+
+`__BRIDGE_i2C__` connects a UART to an RP2040 I2C master. UART RX is handled
+in an interrupt; valid CRC-checked frames enter a FreeRTOS request queue, and
+a worker task performs the I2C transaction and sends the response frame. The
+default configuration uses UART0 GPIO 0/1 at `APP_UART_BAUD_RATE`, I2C0 SDA/SCL
+GPIO 8/9 at 400 kHz, a 100 ms transaction timeout, and a four-request queue.
+Pins, bus instances, rates, timeout, and queue depth are configurable with the
+`APP_BRIDGE_I2C_*` macros. Use appropriate external pull-ups on the I2C bus.
+
+The request payload is `[op][7-bit I2C address][write length][read length]`
+followed by the write bytes. Operations are `0x01` write-only, `0x02`
+read-only, and `0x03` combined write-then-read (repeated start). A response
+reverses the frame source/destination and returns
+`[op|0x80][status][read length][read bytes]`; status is 0 for success, 1 for
+invalid request, 2 for I2C error/timeout, and 3 for unsupported operation.
+Reads are limited to 61 bytes and writes to 60 bytes by the 64-byte frame
+payload limit. Queue-full requests and malformed frames are counted by
+`uart_i2c_bridge_get_stats()`. This option owns the configured UART and cannot
+be enabled together with `__BRIDGE_UART__`.
+
+## Optional UART/SPI master bridge
+
+`__BRIDGE_SPI__` uses the same UART-frame/IRQ/worker-task architecture to
+control an SPI master. Defaults are UART0 TX/RX GPIO 0/1, SPI0 MISO/SCK/MOSI
+GPIO 16/18/19, CS GPIO 17, 1 MHz, mode 0, and active-low chip select. The
+`APP_BRIDGE_SPI_*` macros configure the UART/SPI instances, pins, rates,
+clock mode, chip-select timing, and request queue.
+
+The request payload is `[0x01][write length][read length][write bytes]`.
+Transfer lengths are each 1-61 bytes; the clock count is the larger length,
+and `0xff` is transmitted for extra read clocks. The response reverses frame
+source/destination and returns `[0x81][status][read length][received bytes]`.
+Received bytes start at the first SPI clock, including clocks used to send
+command bytes. Status values are 0 for success, 1 for invalid request, 2 for
+transfer error, and 3 for unsupported operation. Queue overflow, malformed
+frames, transfer failures, and response failures are available through
+`uart_spi_bridge_get_stats()`. Only one of the UART, UART/I²C, or UART/SPI
+bridge modes may be enabled at a time.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
@@ -248,7 +333,10 @@ target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, DHT, DS18B20,
 sensor metrics, min/max alarms, and ADC sensors, plus payload-size and
 UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, WS2812
 strips, a 12-LED ring, an 8x8 matrix, single-coil and latching relays, and the
-ADXL345 accelerometer, MPU6050 IMU, and BNO055 fusion IMU.
+ADXL345 accelerometer, MPU6050 IMU, BNO055 fusion IMU, HX711 load-cell ADC,
+A4988, and DRV8825 stepper drivers.
+The UART bridge options use the standard UART0/UART1 pin pairs, with the
+UART/I2C and UART/SPI master bridges as alternatives.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
 to generate the initial RP2040 defaults without `dialog`; `--help` shows its
 command-line options.

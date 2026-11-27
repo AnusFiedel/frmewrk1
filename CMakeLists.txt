@@ -60,6 +60,24 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MPU6050_CONFIG REGEX "^#define[ \t]+__MPU6050__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BNO055_CONFIG REGEX "^#define[ \t]+__BNO055__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     HX711_CONFIG REGEX "^#define[ \t]+__HX711__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     A4988_CONFIG REGEX "^#define[ \t]+__A4988__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     DRV8825_CONFIG REGEX "^#define[ \t]+__DRV8825__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BRIDGE_UART_CONFIG REGEX "^#define[ \t]+__BRIDGE_UART__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BRIDGE_I2C_CONFIG REGEX "^#define[ \t]+__BRIDGE_i2C__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BRIDGE_SPI_CONFIG REGEX "^#define[ \t]+__BRIDGE_SPI__[ \t]+1")
+
+if((BRIDGE_UART_CONFIG AND BRIDGE_I2C_CONFIG) OR
+   (BRIDGE_UART_CONFIG AND BRIDGE_SPI_CONFIG) OR
+   (BRIDGE_I2C_CONFIG AND BRIDGE_SPI_CONFIG))
+    message(FATAL_ERROR "Only one UART bridge may be enabled at a time")
+endif()
 
 if(BUILD_HOST_TESTS)
     enable_testing()
@@ -239,6 +257,35 @@ if(PICO_SDK_PATH)
     endif()
     if(BNO055_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/bno055.c)
+    endif()
+    if(HX711_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/hx711.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_sync
+        )
+    endif()
+    if(A4988_CONFIG OR DRV8825_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/stepper.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
+    endif()
+    if(BRIDGE_UART_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/uart_bridge.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
+    endif()
+    if(BRIDGE_I2C_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/uart_i2c_bridge.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_i2c
+            hardware_irq
+        )
+    endif()
+    if(BRIDGE_SPI_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/uart_spi_bridge.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_spi
+            hardware_irq
+        )
     endif()
     if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR ADXL345_CONFIG OR
        MPU6050_CONFIG OR BNO055_CONFIG)
