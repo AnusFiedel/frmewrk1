@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+OUTPUT="${ROOT_DIR}/include/frmewrk/config.h"
+
+usage() {
+    printf 'Usage: %s [--defaults | --help]\n' "${0##*/}"
+}
+
+case "${1:-}" in
+    --help)
+        if [[ "$#" -ne 1 ]]; then
+            usage >&2
+            exit 2
+        fi
+        usage
+        exit 0
+        ;;
+    --defaults)
+        if [[ "$#" -ne 1 ]]; then
+            usage >&2
+            exit 2
+        fi
+        mkdir -p "$(dirname "$OUTPUT")"
+        cat > "$OUTPUT" <<'EOF'
+#ifndef FRMEWRK_CONFIG_H
+#define FRMEWRK_CONFIG_H
+
+#define __PICO__ 1
+#define __MAC_L2__ 1
+
+#define APP_FRAME_MAX_PAYLOAD 64u
+#define APP_UART_BAUD_RATE 115200u
+#define APP_FRAME_RX_TASK_STACK_SIZE 768u
+#define APP_FRAME_RX_TASK_PRIORITY 2u
+
+#endif
+EOF
+        printf 'Wrote default configuration: %s\n' "$OUTPUT"
+        exit 0
+        ;;
+    "")
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+if ! command -v dialog >/dev/null 2>&1; then
+    printf 'dialog is required for interactive configuration. Use --defaults or install dialog.\n' >&2
+    exit 1
+fi
+
+choice_file="$(mktemp)"
+trap 'rm -f "$choice_file"' EXIT
+
+if ! dialog --clear --title "frmewrk1 configuration" \
+    --checklist "Select enabled features (Space toggles, Enter confirms):" 16 76 6 \
+    __PICO__ "RP2040 / Pico SDK + FreeRTOS target" on \
+    __MAC_L2__ "Bus idle, IFS, backoff/jitter and retry MAC" on \
+    __ds1307__ "DS1307 RTC driver and 1 Hz IRQ output" off \
+    __ds3231__ "DS3231 RTC driver and alarm IRQ" off \
+    __BMP280__ "BMP280 temperature/pressure sensor" off \
+    __BME280__ "BME280 temperature/pressure/humidity sensor" off \
+    2>"$choice_file"; then
+    printf 'Configuration cancelled.\n' >&2
+    exit 1
+fi
+
+choices="$(<"$choice_file")"
+if [[ "$choices" != *"__PICO__"* ]]; then
+    dialog --clear --msgbox "This initial firmware target requires __PICO__." 7 52
+    exit 1
+fi
+mac_l2_enabled=0
+if [[ "$choices" == *"__MAC_L2__"* ]]; then
+    mac_l2_enabled=1
+fi
+ds1307_enabled=0
+if [[ "$choices" == *"__ds1307__"* ]]; then
+    ds1307_enabled=1
+fi
+ds3231_enabled=0
+if [[ "$choices" == *"__ds3231__"* ]]; then
+    ds3231_enabled=1
+fi
+bmp280_enabled=0
+if [[ "$choices" == *"__BMP280__"* ]]; then
+    bmp280_enabled=1
+fi
+bme280_enabled=0
+if [[ "$choices" == *"__BME280__"* ]]; then
+    bme280_enabled=1
+fi
+
+if ! dialog --clear --title "Frame protocol" \
+    --inputbox "Maximum payload bytes (1-64):" 8 52 "64" \
+    2>"$choice_file"; then
+    printf 'Configuration cancelled.\n' >&2
+    exit 1
+fi
+payload_max="$(<"$choice_file")"
+if [[ ! "$payload_max" =~ ^[0-9]+$ ]] ||
+    ((${#payload_max} > 2)) ||
+    (( 10#$payload_max < 1 || 10#$payload_max > 64 )); then
+    dialog --clear --msgbox "Payload size must be an integer from 1 to 64." 7 58
+    exit 1
+fi
+payload_max=$((10#$payload_max))
+
+if ! dialog --clear --title "UART0" \
+    --inputbox "UART0 baud rate (1200-4000000):" 8 52 "115200" \
+    2>"$choice_file"; then
+    printf 'Configuration cancelled.\n' >&2
+    exit 1
+fi
+uart_baud="$(<"$choice_file")"
+if [[ ! "$uart_baud" =~ ^[0-9]+$ ]] ||
+    ((${#uart_baud} > 7)) ||
+    (( 10#$uart_baud < 1200 || 10#$uart_baud > 4000000 )); then
+    dialog --clear --msgbox "UART baud rate must be an integer from 1200 to 4000000." 7 66
+    exit 1
+fi
+uart_baud=$((10#$uart_baud))
+
+mkdir -p "$(dirname "$OUTPUT")"
+{
+    printf '%s\n' '#ifndef FRMEWRK_CONFIG_H' '#define FRMEWRK_CONFIG_H' ''
+    printf '%s\n' '#define __PICO__ 1'
+    if [[ "$mac_l2_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MAC_L2__ 1'
+    fi
+    if [[ "$ds1307_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ds1307__ 1'
+    fi
+    if [[ "$ds3231_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ds3231__ 1'
+    fi
+    if [[ "$bmp280_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BMP280__ 1'
+    fi
+    if [[ "$bme280_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BME280__ 1'
+    fi
+    printf '\n'
+    printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"
+    printf '#define APP_UART_BAUD_RATE %su\n' "$uart_baud"
+    printf '%s\n' \
+        '#define APP_FRAME_RX_TASK_STACK_SIZE 768u' \
+        '#define APP_FRAME_RX_TASK_PRIORITY 2u' ''
+    printf '%s\n' '#endif'
+} > "$OUTPUT"
+printf 'Wrote configuration: %s\n' "$OUTPUT"

@@ -1,1 +1,101 @@
 # frmewrk1
+
+Initial RP2040/FreeRTOS firmware foundation. The frame codec is independent of
+the Pico SDK so it can also be built and tested on a host.
+
+## Frame protocol
+
+The wire layout is:
+
+```
+[sync: a5 5a a5 5a]
+[dst:u8][src:u8][seq:u8][payload-length:u8][payload][CRC16:BE][END:c0]
+```
+
+Payloads are limited to 64 bytes. CRC is CRC-16/CCITT-FALSE (poly `0x1021`,
+initial value `0xffff`, no reflection, xorout `0x0000`) over destination
+through the final payload byte. The CRC is transmitted most-significant byte
+first.
+
+Within the body, `c0` is encoded as `db dc` and `db` as `db dd`. Payload bytes
+`a5` and `5a` are additionally encoded as `db 85` and `db 7a`, respectively.
+The sync word and final `c0` are not escaped. The parser rejects malformed
+escape sequences, unescaped `a5`/`5a` in payloads, oversized frames, and
+incorrect CRCs.
+
+## Host tests
+
+```sh
+cmake -S . -B build -DBUILD_HOST_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## RP2040 firmware
+
+Install the Raspberry Pi Pico SDK and FreeRTOS-Kernel with its
+`portable/ThirdParty/GCC/RP2040` port. Set `PICO_SDK_PATH` and
+`FREERTOS_KERNEL_PATH` to those checkouts, then configure with the Pico board
+selected by the SDK:
+
+```sh
+cmake -S . -B build-pico -DBUILD_HOST_TESTS=OFF
+cmake --build build-pico
+```
+
+The initial receive task polls UART0 at 115200 baud (GPIO 0 TX, GPIO 1 RX) and
+passes validated frames to the weak `app_on_frame()` hook. Override that hook
+in the application to consume frames. The receive task reports discarded
+malformed frames on standard output.
+
+## Optional MAC layer
+
+`__MAC_L2__` enables the transport-independent MAC in
+`include/frmewrk/mac_l2.h`. It permits one outstanding frame, waits for bus
+silence and the configured IFS, then adds bounded exponential slot jitter.
+It retries until the configured retry count is exhausted or a matching ACK is
+reported. The CRC/frame format has no ACK control type, so the application must
+define/decode its ACK representation and call `mac_l2_ack_received()`.
+
+The application supplies a nonblocking all-or-nothing write callback, a random
+number callback, and a completion callback. Call `mac_l2_note_bus_activity()`
+for each received byte and `mac_l2_poll()` periodically from task context.
+The UART RX task provides the weak `app_on_bus_activity()` hook for connecting
+received-byte activity to the MAC. Serialize all MAC API calls in one task or
+protect them with an application lock; do not call the MAC from an ISR.
+
+## Optional RTC drivers
+
+`__ds1307__` and `__ds3231__` enable the corresponding RTC drivers. Both expose
+validated date/time read and write operations through register-based I2C
+callbacks. The RP2040 adapter in `pico_i2c.h` accepts the I2C peripheral,
+SDA/SCL pins, baud rate, and timeout at initialization; external bus pull-ups
+are still required.
+
+The DS1307 helper enables its 1 Hz square-wave output (not an alarm). The
+DS3231 helper enables Alarm 1 at 1 Hz and its active-low interrupt output.
+Route the RTC output to a GPIO interrupt, call `rtc_irq_isr()` from that ISR
+to notify a task, then call `rtc_process_irq()` in task context. DS3231 alarm
+flags are cleared there; its return value distinguishes an event, no pending
+event, and an I2C error. DS3231 date/time reads fail while its oscillator stop
+flag is set; supported years are 2000-2099.
+
+## Optional BMP280/BME280 drivers
+
+`__BMP280__` and `__BME280__` enable the matching chip ID in the shared driver.
+Initialization loads factory calibration coefficients and configures x1
+temperature/pressure oversampling (plus x1 humidity for BME280) in normal
+conversion mode. `bmp280_read_sample()` reports temperature in hundredths of
+a degree Celsius, pressure in Pa, and BME280 relative humidity in hundredths
+of a percent. A busy conversion or I2C/compensation error is reported as
+failure. The driver accepts I2C address `0x76` or `0x77` and uses the same
+callback-based Pico I2C adapter as the RTC modules.
+
+## Configuration
+
+`bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
+target and optional MAC, RTC, and pressure/humidity sensor modules, plus
+payload-size and UART-baud settings.
+It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
+to generate the initial RP2040 defaults without `dialog`; `--help` shows its
+command-line options.
