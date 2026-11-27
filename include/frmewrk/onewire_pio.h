@@ -30,7 +30,7 @@
 #error "APP_OW_PIO_GPIO must be in the range 0-29"
 #endif
 
-typedef struct {
+typedef struct onewire_pio {
     PIO pio;
     uint offset;
     uint8_t state_machine;
@@ -38,6 +38,7 @@ typedef struct {
     bool initialized;
 } onewire_pio_t;
 
+/* Requires an external pull-up to 3.3 V; the internal pull-up is supplemental. */
 bool onewire_pio_init(onewire_pio_t *bus, PIO pio, uint8_t state_machine,
                       uint8_t gpio_pin);
 bool onewire_pio_init_default(onewire_pio_t *bus);

@@ -27,6 +27,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MAC_L2_CONFIG REGEX "^#define[ \t]+__MAC_L2__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     PICO2_CONFIG REGEX "^#define[ \t]+__PICO2__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      ADISCY_CONFIG REGEX "^#define[ \t]+__ADISCY__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MAX485_CONFIG REGEX "^#define[ \t]+__MAX485__[ \t]+1")
@@ -40,6 +42,8 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_CYW43439_CONFIG REGEX "^#define[ \t]+__WLAN_CYW43439__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WIFI_CONFIG REGEX "^#define[ \t]+__WIFI__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BLUETOOTH_CONFIG REGEX "^#define[ \t]+__BLUETOOTH__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_RTL8723_CONFIG REGEX "^#define[ \t]+__WLAN_RTL8723__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -149,6 +153,8 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      CC2531_CONFIG REGEX "^#define[ \t]+__CC2531__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     ZIGBEE_CONFIG REGEX "^#define[ \t]+__ZIGBEE__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      E07900M10S_CONFIG REGEX "^#define[ \t]+__E07900M10S__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      W5X00_CONFIG REGEX "^#define[ \t]+__W5x00__[ \t]+1")
@@ -179,6 +185,13 @@ if(CC2531_CONFIG AND (BRIDGE_UART_CONFIG OR LD2410_CONFIG))
     message(FATAL_ERROR
         "__CC2531__ cannot be enabled together with __BRIDGE_UART__ or "
         "__LD2410__ because they share UART resources")
+endif()
+if(ZIGBEE_CONFIG AND NOT CC2531_CONFIG)
+    message(FATAL_ERROR "__ZIGBEE__ requires __CC2531__ ZNP support")
+endif()
+if(BLUETOOTH_CONFIG AND (WIFI_CONFIG OR WLAN_CYW43439_CONFIG))
+    message(FATAL_ERROR
+        "__BLUETOOTH__ and CYW43439 Wi-Fi are exclusive in this build")
 endif()
 
 if(BUILD_HOST_TESTS)
@@ -313,7 +326,16 @@ if(PICO_SDK_PATH)
         message(FATAL_ERROR "Set FREERTOS_KERNEL_PATH to a FreeRTOS-Kernel checkout")
     endif()
 
+    if(PICO2_CONFIG AND NOT PICO_BOARD)
+        set(PICO_BOARD pico2 CACHE STRING "Pico SDK board" FORCE)
+    endif()
+
     pico_sdk_init()
+    if(PICO2_CONFIG AND NOT PICO_PLATFORM STREQUAL "rp2350-arm-s")
+        message(FATAL_ERROR
+            "__PICO2__ requires the RP2350 Cortex-M33 secure Pico SDK platform "
+            "(PICO_BOARD=pico2, PICO_PLATFORM=rp2350-arm-s)")
+    endif()
     include(${FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2040/FreeRTOS_Kernel_import.cmake)
 
     add_executable(frmewrk1_pico
@@ -500,6 +522,9 @@ if(PICO_SDK_PATH)
             src/cc2531.c
             src/cc2531_znp_codec.c
         )
+        if(ZIGBEE_CONFIG)
+            target_sources(frmewrk1_pico PRIVATE src/zigbee.c)
+        endif()
         target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
     endif()
     if(E07900M10S_CONFIG)
@@ -634,6 +659,24 @@ if(PICO_SDK_PATH)
     endif()
     if(WIFI_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/wifi.c)
+    endif()
+    if(BLUETOOTH_CONFIG)
+        if(NOT TARGET pico_btstack_ble OR
+           NOT TARGET pico_btstack_cyw43 OR
+           NOT TARGET pico_cyw43_arch_none OR
+           NOT COMMAND pico_btstack_make_gatt_header)
+            message(FATAL_ERROR
+                "__BLUETOOTH__ requires Pico SDK BTstack BLE/CYW43 support "
+                "and pico_btstack_make_gatt_header")
+        endif()
+        pico_btstack_make_gatt_header(frmewrk1_pico PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/bluetooth_nus.gatt")
+        target_sources(frmewrk1_pico PRIVATE src/bluetooth.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            pico_btstack_ble
+            pico_btstack_cyw43
+            pico_cyw43_arch_none
+        )
     endif()
     if(WLAN_RTL8723_CONFIG OR WLAN_ESP8266_ATMODE_CONFIG OR
        WLAN_NINA_W102_CONFIG)

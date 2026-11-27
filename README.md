@@ -48,6 +48,78 @@ passes validated frames to the weak `app_on_frame()` hook. Override that hook
 in the application to consume frames. The receive task reports discarded
 malformed frames on standard output.
 
+## RP2350 / Pico 2 firmware
+
+Select `__PICO2__` to compile the shared Pico SDK drivers for the RP2350
+Cortex-M33 target. CMake defaults to `PICO_BOARD=pico2` and requires the
+`rp2350-arm-s` Pico SDK platform. The FreeRTOS-Kernel import must include its
+RP2350 ARM port; older RP2040-only kernel checkouts will fail
+configuration rather than silently use the wrong port. `configCPU_CLOCK_HZ`
+defaults to 150 MHz for Pico 2 and should be updated if the system clock is
+changed.
+
+```sh
+cmake -S . -B build-pico2 -DBUILD_HOST_TESTS=OFF -DPICO_BOARD=pico2
+cmake --build build-pico2
+```
+
+## ESP32 firmware (classic ESP32)
+
+`__ESP32_x__` is enabled by the ESP-IDF configuration in `esp32/main/include`.
+This initial target supports the classic ESP32 and reuses the shared frame
+codec and MAC logic; Pico-specific peripheral modules are not included. It
+receives frames on UART1 (GPIO 16 RX, GPIO 17 TX) at 115200 baud. Override the
+UART settings in that target's `frmewrk/config.h` for boards where those pins
+are unavailable. The application can override the weak `app_on_frame()` hook.
+
+Build with ESP-IDF 5.x:
+
+```sh
+idf.py -C esp32 set-target esp32
+idf.py -C esp32 build
+```
+
+## BL616 firmware
+
+`__BL616__` is selected by the separate Bouffalo SDK project in `bl616/`.
+This initial target supports the BL616 DevKit (`CHIP=bl616`, `BOARD=bl616dk`)
+and reuses the shared frame codec and MAC logic. It reads frames from the
+board's default test UART (UART1) at 115200 baud. Other Pico-specific
+peripheral modules are not included in this target.
+
+Set `BL_SDK_BASE` to an official Bouffalo SDK checkout and use its GCC
+toolchain, then build with:
+
+```sh
+make -C bl616 BL_SDK_BASE=/path/to/bouffalo_sdk CHIP=bl616 BOARD=bl616dk
+```
+
+The UART baud rate and FreeRTOS task settings are in
+`bl616/include/frmewrk/config.h`. Override `app_on_frame()` in the application
+to consume decoded frames.
+
+## W806 firmware
+
+`__W80X__` is provided for WinnerMicro W806 boards by the adapter sources in
+`w80x/`. It uses UART1 (PB6 TX, PB7 RX) at 115200 baud and runs the shared
+frame parser in a FreeRTOS task. This target currently covers W806 only, not
+W801. The referenced `wm-sdk-w806` checkout is a community-maintained SDK
+clone; verify its API and board pin mapping against the specific SDK/board
+version in use.
+
+The W806 SDK uses a root-oriented Makefile rather than an independently
+configurable project build. To integrate this source set, copy
+`w80x/main.c`, `w80x/wm_hal_msp.c`, and `w80x/include/frmewrk/config.h` into
+the SDK's `app/src/` tree (put the config header under
+`app/src/include/frmewrk/`). Replace the SDK's `app/src/main.c` and
+`app/src/wm_hal_msp.c`; also copy `src/frame.c` and
+`src/mac_l2.c` into `app/src/`, and copy `include/frmewrk/frame.h` plus
+`include/frmewrk/mac_l2.h` into `app/src/include/frmewrk/`. Keep the SDK's
+`wm_it.c` so its core-timer handler is retained.
+Then configure the SDK toolchain with `make menuconfig` and build from its
+root with `make`. The SDK demo's FreeRTOS heap region is used by this entry
+point; check that it matches the memory layout of the selected W806 board.
+
 ## Optional MAC layer
 
 `__MAC_L2__` enables the transport-independent MAC in
@@ -190,6 +262,10 @@ device by ROM and validates its scratchpad CRC. Conversion is asynchronous:
 start it with `ds18b20_start_conversion()` and poll until ready. Temperature
 is reported in milli-degrees Celsius. Use external VDD and an external
 One-Wire pull-up; parasitic-power strong-pull-up mode is not implemented.
+When both `__DS18b20__` and `__OW_PIO__` are enabled, initialize an
+`onewire_pio_t` and pass it to `ds18b20_bus_init_pio()` to use PIO timing;
+the DS18B20 bus borrows that initialized PIO instance, so keep it alive and
+serialize access.
 
 ## Optional PIO One-Wire bus
 
@@ -674,9 +750,9 @@ remain application responsibilities. Serialize calls from task context.
 firmware. It frames outgoing MT commands and validates incoming MT frames
 (`FE LEN CMD0 CMD1 DATA FCS`, XOR FCS), then reports complete frames through a
 FreeRTOS callback. Data is limited to 250 bytes per frame. The callback's frame
-pointer is valid only for the duration of the callback. This is a
-transport/protocol layer, not a Zigbee network manager; application code
-remains responsible for ZNP command sequencing and network setup.
+pointer is valid only for the duration of the callback. The optional
+`__ZIGBEE__` layer below adds coordinator network setup and AF endpoint data
+handling on top of this transport.
 
 The default UART is UART1 on GPIO 4 (RP2040 TX to dongle RX) and GPIO 5
 (RP2040 RX from dongle TX), 115200 baud, 8N1. Connect ground and use 3.3 V
@@ -686,6 +762,28 @@ The driver owns UART1 by default and cannot be enabled together with
 After requesting task stop, wait for the task to exit before calling
 `cc2531_znp_deinit()`. Call the transmit API from task context; concurrent
 transmitters are serialized internally.
+
+## Optional Zigbee coordinator
+
+`__ZIGBEE__` uses the CC2531 ZNP transport to configure a coordinator's logical
+type, PAN ID and channel mask, register one application endpoint, and request
+network startup. Configure a nonzero endpoint, profile/device IDs and cluster
+lists with `zigbee_coordinator_init()`. `zigbee_coordinator_start()` starts the
+ZNP receive task and performs setup asynchronously; state and message callbacks
+run in that task and must not block. Use `zigbee_coordinator_send()` for
+unicast AF messages and `zigbee_coordinator_permit_join()` to explicitly open
+or close joining (duration `0` closes; `0xFF` leaves it open indefinitely).
+AF payloads are limited to 240 bytes. A send-confirm callback reports the
+firmware's AF confirmation status and transaction ID.
+
+The ZNP firmware must support the legacy ZNP `ZB_WRITE_CONFIGURATION`, AF and
+ZDO commands. The coordinator uses the supplied PAN ID and channel mask; mask
+bits 11–26 select IEEE 802.15.4 channels. Commissioning/security policy beyond
+permit-join control is firmware/application-specific. Build selection of
+`__ZIGBEE__` automatically includes `__CC2531__` in `menuconfig.sh`; direct
+configuration also requires both macros. `zigbee_coordinator_stop()` requests
+the receive task to stop; wait until the underlying ZNP `task_handle` is null
+before deinitializing the transport.
 
 ## Optional W5500 SPI Ethernet controller
 
@@ -797,6 +895,23 @@ CYW43439 is the currently implemented backend.
 This generic facade and the vendor-specific WLAN API share one driver instance;
 initialize it through only one API.
 
+## Optional Pico W Bluetooth LE peripheral
+
+`__BLUETOOTH__` starts a BTstack BLE peripheral on the Pico W/CYW43439 and
+exposes the Nordic UART Service (NUS). It uses the fixed GAP device name
+`frmewrk1`. `bluetooth_init()` starts the BTstack worker task; the RX callback
+receives client writes, and the state callback reports startup, advertising,
+connection, or failure. Callbacks run in the Bluetooth task and should not
+block. `bluetooth_send()` queues up to 20 bytes per notification after a client
+enables the TX characteristic; a successful return means queued, not
+acknowledged by the peer. The queue holds eight packets.
+
+This feature requires a Pico W-compatible board with the Pico SDK BTstack BLE
+and CYW43 targets. It cannot be enabled with `__WIFI__` or
+`__WLAN_CYW43439__` in the same build because those features share the CYW43439
+radio/driver. This initial implementation is BLE peripheral only, not a
+Bluetooth Classic or BLE central stack.
+
 ## Optional RTL8723 UART AT transport
 
 `__WLAN_RTL8723__` enables a generic UART AT line transport for RTL8723-based
@@ -847,7 +962,8 @@ MAX31865/MAX31855/MAX6675, WS2812 strips/PIO, a 12-LED ring, an 8x8 matrix,
 single-coil and latching relays, LD2410, ADXL345 accelerometer, MPU6050 IMU,
 BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, servo
 PWM, PWM DC motor, generic storage, littlefs, W25Q256, MAX485/MAX3485,
-ISO1050/SN65HVD230, I2C/SPI slave, generic Wi-Fi, CYW43439 WLAN, RTL8723 UART,
+ISO1050/SN65HVD230, I2C/SPI slave, generic Wi-Fi, CYW43439 WLAN,
+Pico W Bluetooth LE, RTL8723 UART,
 ESP8266 AT, NINA-W102 UART, HC-05/HC-06/HC-08 Bluetooth UART, CAN2040, MCP2515,
 E07-900M10S/SX1262, W5500 Ethernet, ENC28J60/uIP and
 ENC28J60/lwIP.

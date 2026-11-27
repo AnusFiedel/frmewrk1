@@ -24,6 +24,7 @@ bool onewire_pio_init(onewire_pio_t *bus, PIO pio, uint8_t state_machine,
 
     const uint offset = pio_add_program(pio, &onewire_pio_program);
     pio_claim_sm(pio, state_machine);
+    gpio_pull_up(gpio_pin);
     pio_gpio_init(pio, gpio_pin);
 
     pio_sm_config config =

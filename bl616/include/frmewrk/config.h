@@ -1,0 +1,12 @@
+#ifndef FRMEWRK_CONFIG_H
+#define FRMEWRK_CONFIG_H
+
+#define __BL616__ 1
+#define __MAC_L2__ 1
+
+#define APP_FRAME_MAX_PAYLOAD 64u
+#define APP_BL616_UART_BAUD_RATE 115200u
+#define APP_BL616_RX_TASK_STACK_SIZE 768u
+#define APP_BL616_RX_TASK_PRIORITY 2u
+
+#endif

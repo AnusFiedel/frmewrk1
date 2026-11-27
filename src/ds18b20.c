@@ -2,6 +2,10 @@
 
 #ifdef __DS18b20__
 
+#ifdef __OW_PIO__
+#include "frmewrk/onewire_pio.h"
+#endif
+
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
 #include "pico/stdlib.h"
@@ -28,21 +32,31 @@ static void release_bus(uint32_t pin)
     gpio_set_dir(pin, GPIO_IN);
 }
 
-static bool reset_bus(ds18b20_bus_t *bus)
+static bool reset_bus(ds18b20_bus_t *bus, bool *present)
 {
+#ifdef __OW_PIO__
+    if (bus->pio_bus != NULL) {
+        return onewire_pio_reset(bus->pio_bus, present);
+    }
+#endif
     const uint32_t interrupt_state = save_and_disable_interrupts();
     drive_low(bus->gpio_pin);
     busy_wait_us_32(480u);
     release_bus(bus->gpio_pin);
     busy_wait_us_32(70u);
-    const bool present = gpio_get(bus->gpio_pin) == 0;
+    *present = gpio_get(bus->gpio_pin) == 0;
     busy_wait_us_32(410u);
     restore_interrupts(interrupt_state);
-    return present;
+    return true;
 }
 
-static void write_bit(ds18b20_bus_t *bus, bool bit)
+static bool write_bit(ds18b20_bus_t *bus, bool bit)
 {
+#ifdef __OW_PIO__
+    if (bus->pio_bus != NULL) {
+        return onewire_pio_write_bit(bus->pio_bus, bit);
+    }
+#endif
     const uint32_t interrupt_state = save_and_disable_interrupts();
     drive_low(bus->gpio_pin);
     if (bit) {
@@ -55,38 +69,52 @@ static void write_bit(ds18b20_bus_t *bus, bool bit)
         busy_wait_us_32(10u);
     }
     restore_interrupts(interrupt_state);
+    return true;
 }
 
-static bool read_bit(ds18b20_bus_t *bus)
+static bool read_bit(ds18b20_bus_t *bus, bool *value)
 {
+#ifdef __OW_PIO__
+    if (bus->pio_bus != NULL) {
+        return onewire_pio_read_bit(bus->pio_bus, value);
+    }
+#endif
     const uint32_t interrupt_state = save_and_disable_interrupts();
     drive_low(bus->gpio_pin);
     busy_wait_us_32(3u);
     release_bus(bus->gpio_pin);
     busy_wait_us_32(10u);
-    const bool bit = gpio_get(bus->gpio_pin) != 0;
+    *value = gpio_get(bus->gpio_pin) != 0;
     busy_wait_us_32(53u);
     restore_interrupts(interrupt_state);
-    return bit;
+    return true;
 }
 
-static void write_byte(ds18b20_bus_t *bus, uint8_t value)
+static bool write_byte(ds18b20_bus_t *bus, uint8_t value)
 {
     for (uint8_t bit = 0u; bit < 8u; ++bit) {
-        write_bit(bus, (value & 1u) != 0u);
+        if (!write_bit(bus, (value & 1u) != 0u)) {
+            return false;
+        }
         value >>= 1;
     }
+    return true;
 }
 
-static uint8_t read_byte(ds18b20_bus_t *bus)
+static bool read_byte(ds18b20_bus_t *bus, uint8_t *value)
 {
-    uint8_t value = 0u;
+    uint8_t result = 0u;
     for (uint8_t bit = 0u; bit < 8u; ++bit) {
-        if (read_bit(bus)) {
-            value |= (uint8_t)(1u << bit);
+        bool value_bit;
+        if (!read_bit(bus, &value_bit)) {
+            return false;
+        }
+        if (value_bit) {
+            result |= (uint8_t)(1u << bit);
         }
     }
-    return value;
+    *value = result;
+    return true;
 }
 
 static bool search_next(ds18b20_bus_t *bus)
@@ -95,15 +123,19 @@ static bool search_next(ds18b20_bus_t *bus)
     uint8_t bit_number = 1u;
     uint8_t bit_mask = 1u;
     uint8_t rom_byte = 0u;
+    bool present;
 
-    if (!reset_bus(bus)) {
+    if (!reset_bus(bus, &present) || !present ||
+        !write_byte(bus, ONEWIRE_SEARCH_ROM)) {
         return false;
     }
-    write_byte(bus, ONEWIRE_SEARCH_ROM);
 
     while (bit_number <= 64u) {
-        const bool id_bit = read_bit(bus);
-        const bool complement_bit = read_bit(bus);
+        bool id_bit;
+        bool complement_bit;
+        if (!read_bit(bus, &id_bit) || !read_bit(bus, &complement_bit)) {
+            return false;
+        }
         bool direction;
 
         if (id_bit && complement_bit) {
@@ -128,7 +160,9 @@ static bool search_next(ds18b20_bus_t *bus)
         } else {
             bus->search_rom[rom_byte] &= (uint8_t)~bit_mask;
         }
-        write_bit(bus, direction);
+        if (!write_bit(bus, direction)) {
+            return false;
+        }
 
         ++bit_number;
         bit_mask <<= 1;
@@ -161,6 +195,24 @@ bool ds18b20_bus_init(ds18b20_bus_t *bus, uint32_t gpio_pin,
     return true;
 }
 
+#ifdef __OW_PIO__
+bool ds18b20_bus_init_pio(ds18b20_bus_t *bus, struct onewire_pio *pio_bus,
+                          uint8_t max_devices)
+{
+    if (bus == NULL || pio_bus == NULL || !pio_bus->initialized ||
+        max_devices == 0u || max_devices > DS18B20_MAX_DEVICES) {
+        return false;
+    }
+
+    *bus = (ds18b20_bus_t) {
+        .gpio_pin = pio_bus->gpio_pin,
+        .max_devices = max_devices,
+        .pio_bus = pio_bus
+    };
+    return true;
+}
+#endif
+
 bool ds18b20_discover(ds18b20_bus_t *bus)
 {
     if (bus == NULL || bus->converting) {
@@ -172,7 +224,11 @@ bool ds18b20_discover(ds18b20_bus_t *bus)
     bus->last_device = false;
     memset(bus->search_rom, 0, sizeof(bus->search_rom));
     memset(bus->devices, 0, sizeof(bus->devices));
-    if (!reset_bus(bus)) {
+    bool present;
+    if (!reset_bus(bus, &present)) {
+        return false;
+    }
+    if (!present) {
         return true;
     }
 
@@ -191,13 +247,14 @@ bool ds18b20_discover(ds18b20_bus_t *bus)
 
 bool ds18b20_start_conversion(ds18b20_bus_t *bus, uint32_t now_ms)
 {
+    bool present;
     if (bus == NULL || bus->converting || bus->device_count == 0u ||
-        !reset_bus(bus)) {
+        !reset_bus(bus, &present) || !present ||
+        !write_byte(bus, ONEWIRE_SKIP_ROM) ||
+        !write_byte(bus, ONEWIRE_CONVERT_T)) {
         return false;
     }
 
-    write_byte(bus, ONEWIRE_SKIP_ROM);
-    write_byte(bus, ONEWIRE_CONVERT_T);
     bus->conversion_ready_ms = now_ms + DS18B20_CONVERSION_MS;
     bus->converting = true;
     return true;
@@ -222,19 +279,35 @@ ds18b20_poll_result_t ds18b20_poll(ds18b20_bus_t *bus, uint32_t now_ms)
     for (uint8_t index = 0u; index < bus->device_count; ++index) {
         ds18b20_device_t *device = &bus->devices[index];
         uint8_t scratchpad[9];
+        bool present;
         device->valid = false;
-        if (!reset_bus(bus)) {
+        if (!reset_bus(bus, &present) || !present) {
             all_valid = false;
             continue;
         }
 
-        write_byte(bus, ONEWIRE_MATCH_ROM);
+        bool transaction_ok = write_byte(bus, ONEWIRE_MATCH_ROM);
         for (uint8_t byte = 0u; byte < DS18B20_ROM_SIZE; ++byte) {
-            write_byte(bus, device->rom[byte]);
+            if (!transaction_ok ||
+                !write_byte(bus, device->rom[byte])) {
+                transaction_ok = false;
+                break;
+            }
         }
-        write_byte(bus, ONEWIRE_READ_SCRATCHPAD);
+        if (!transaction_ok ||
+            !write_byte(bus, ONEWIRE_READ_SCRATCHPAD)) {
+            all_valid = false;
+            continue;
+        }
         for (uint8_t byte = 0u; byte < sizeof(scratchpad); ++byte) {
-            scratchpad[byte] = read_byte(bus);
+            if (!read_byte(bus, &scratchpad[byte])) {
+                transaction_ok = false;
+                break;
+            }
+        }
+        if (!transaction_ok) {
+            all_valid = false;
+            continue;
         }
         if (!ds18b20_decode_scratchpad(scratchpad,
                                        &device->temperature_milli_c)) {

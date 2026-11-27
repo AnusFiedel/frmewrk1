@@ -1,13 +1,19 @@
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 
+#include "frmewrk/config.h"
+
 #include <stdint.h>
 
 #define configUSE_PREEMPTION                    1
 #define configUSE_TIME_SLICING                  1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
 #define configUSE_TICKLESS_IDLE                 0
+#ifdef __PICO2__
+#define configCPU_CLOCK_HZ                      (150000000UL)
+#else
 #define configCPU_CLOCK_HZ                      (125000000UL)
+#endif
 #define configTICK_RATE_HZ                      ((TickType_t)1000)
 #define configMAX_PRIORITIES                    5
 #define configMINIMAL_STACK_SIZE                128

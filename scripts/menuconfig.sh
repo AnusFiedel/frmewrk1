@@ -58,7 +58,8 @@ trap 'rm -f "$choice_file"' EXIT
 
 if ! dialog --clear --title "frmewrk1 configuration" \
     --checklist "Select enabled features (Space toggles, Enter confirms):" 24 76 18 \
-    __PICO__ "RP2040 / Pico SDK + FreeRTOS target" on \
+    __PICO__ "Pico SDK + FreeRTOS target (required)" on \
+    __PICO2__ "RP2350 Pico 2 (Cortex-M33) target" off \
     __MAC_L2__ "Bus idle, IFS, backoff/jitter and retry MAC" on \
     __ADISCY__ "CLI address-discovery frame codec" off \
     __ds1307__ "DS1307 RTC driver and 1 Hz IRQ output" off \
@@ -113,6 +114,7 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __I2C_SLAVE__ "RP2040 I2C slave with IRQ and RX/TX ring buffers" off \
     __SPI_SLAVE__ "RP2040 SPI slave with IRQ and RX/TX ring buffers" off \
     __WIFI__ "Generic Wi-Fi station API via Pico W CYW43439" off \
+    __BLUETOOTH__ "Pico W CYW43439 BLE peripheral with Nordic UART Service" off \
     __WLAN_CYW43439__ "Pico W CYW43439 Wi-Fi station support" off \
     __WLAN_RTL8723__ "RTL8723 UART AT line transport" off \
     __WLAN_ESP8266_ATMODE__ "ESP8266 UART AT command transport" off \
@@ -130,6 +132,7 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __nRF24L01__ "nRF24L01+ SPI register and payload access" off \
     __CC1100__ "CC1101 SPI register, FIFO, and strobe access (433/868 MHz)" off \
     __CC2531__ "CC2531 Zigbee ZNP transport over UART" off \
+    __ZIGBEE__ "Zigbee coordinator and AF endpoint via CC2531 ZNP" off \
     __E07900M10S__ "EBYTE E07-900M10S SX1262 SPI radio transport" off \
     __W5x00__ "W5500 SPI Ethernet controller" off \
     __UIP_ENC28J60__ "ENC28J60 SPI Ethernet driver (without uIP stack)" off \
@@ -385,6 +388,11 @@ cc2531_enabled=0
 if [[ "$choices" == *"__CC2531__"* ]]; then
     cc2531_enabled=1
 fi
+zigbee_enabled=0
+if [[ "$choices" == *"__ZIGBEE__"* ]]; then
+    zigbee_enabled=1
+    cc2531_enabled=1
+fi
 e07900m10s_enabled=0
 if [[ "$choices" == *"__E07900M10S__"* ]]; then
     e07900m10s_enabled=1
@@ -428,6 +436,10 @@ fi
 wifi_enabled=0
 if [[ "$choices" == *"__WIFI__"* ]]; then
     wifi_enabled=1
+fi
+bluetooth_enabled=0
+if [[ "$choices" == *"__BLUETOOTH__"* ]]; then
+    bluetooth_enabled=1
 fi
 wlan_cyw43439_enabled=0
 if [[ "$choices" == *"__WLAN_CYW43439__"* ]]; then
@@ -500,6 +512,9 @@ mkdir -p "$(dirname "$OUTPUT")"
 {
     printf '%s\n' '#ifndef FRMEWRK_CONFIG_H' '#define FRMEWRK_CONFIG_H' ''
     printf '%s\n' '#define __PICO__ 1'
+    if [[ "$choices" == *"__PICO2__"* ]]; then
+        printf '%s\n' '#define __PICO2__ 1'
+    fi
     if [[ "$mac_l2_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __MAC_L2__ 1'
     fi
@@ -688,6 +703,9 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$wifi_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WIFI__ 1'
     fi
+    if [[ "$bluetooth_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BLUETOOTH__ 1'
+    fi
     if [[ "$wlan_cyw43439_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WLAN_CYW43439__ 1'
     fi
@@ -773,6 +791,9 @@ mkdir -p "$(dirname "$OUTPUT")"
             '#define APP_CC2531_UART_TX_PIN 4u' \
             '#define APP_CC2531_UART_RX_PIN 5u' \
             '#define APP_CC2531_BAUD_RATE 115200u'
+    fi
+    if [[ "$zigbee_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ZIGBEE__ 1'
     fi
     if [[ "$e07900m10s_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __E07900M10S__ 1'
