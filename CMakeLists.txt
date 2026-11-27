@@ -50,6 +50,16 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WS2812_RING_CONFIG REGEX "^#define[ \t]+__WS2812_RING__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WS2812_MATRIX_CONFIG REGEX "^#define[ \t]+__WS2812_MATRIX__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     RELAY_CONFIG REGEX "^#define[ \t]+__RELAY__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BIRELAY_CONFIG REGEX "^#define[ \t]+__BIRELAY__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     ADXL345_CONFIG REGEX "^#define[ \t]+__ADXL345__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MPU6050_CONFIG REGEX "^#define[ \t]+__MPU6050__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BNO055_CONFIG REGEX "^#define[ \t]+__BNO055__[ \t]+1")
 
 if(BUILD_HOST_TESTS)
     enable_testing()
@@ -215,7 +225,23 @@ if(PICO_SDK_PATH)
             hardware_clocks
         )
     endif()
-    if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG)
+    if(RELAY_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/relay.c)
+    endif()
+    if(BIRELAY_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/birelay.c)
+    endif()
+    if(ADXL345_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/adxl345.c)
+    endif()
+    if(MPU6050_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/mpu6050.c)
+    endif()
+    if(BNO055_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/bno055.c)
+    endif()
+    if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR ADXL345_CONFIG OR
+       MPU6050_CONFIG OR BNO055_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
     endif()

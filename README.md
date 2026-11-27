@@ -183,13 +183,72 @@ show, clear, and deinitialization.
 64-pixel buffer. The origin is the top-left corner; select serpentine wiring
 at initialization to reverse the pixel direction on alternating rows.
 
+## Optional relays
+
+`__RELAY__` enables independent GPIO relay instances with active-high or
+active-low outputs. `relay_set()` controls steady on/off state;
+`relay_pulse()` turns a relay on for 100 ms through 5 minutes, then requires
+regular `relay_process()` calls to turn it off. `relay_schedule()` applies an
+on/off transition after the same configurable delay range. Delays use a
+caller-supplied wrapping millisecond clock.
+
+## Optional two-coil latching relays
+
+`__BIRELAY__` enables dual set/reset-coil GPIO control. Initialize with the
+assumed retained state and coil actuation duration (10-1000 ms). On/off
+commands pulse only the required coil; `birelay_pulse()` turns the relay on
+for 100 ms through 5 minutes, then pulses reset. `birelay_schedule()` delays
+an on/off transition. Call `birelay_process()` regularly from task context to
+finish coil pulses and timer transitions; both coil outputs are de-energized
+between operations.
+
+## Optional ADXL345 accelerometer
+
+`__ADXL345__` enables the I2C driver at address `0x53` or `0x1d`, configured
+for 100 Hz, full-resolution ±2 g samples and a data-ready interrupt on INT1.
+`adxl345_calibrate()` averages stationary samples with the sensor's +Z axis
+pointing up and applies software offsets. Samples are returned in milli-g.
+The optional FreeRTOS task reports samples and I2C errors through its callback;
+connect the sensor's INT1 pin to a GPIO ISR that calls `adxl345_irq_isr()`.
+`adxl345_stop_task()` requests task shutdown; wait until its task handle is
+cleared before calibration or other exclusive I2C access.
+
+## Optional MPU6050 IMU
+
+`__MPU6050__` enables the I2C driver at address `0x68` or `0x69`, configured
+for 100 Hz, ±2 g acceleration and ±250 degrees/second angular rate. Samples
+include acceleration in milli-g, angular rate in milli-degrees/second, and
+temperature in milli-degrees Celsius. `mpu6050_calibrate()` averages stationary
+samples with +Z pointing up and applies software offsets. The optional
+FreeRTOS task reports samples and I2C errors through a callback; connect INT
+to a GPIO ISR that calls `mpu6050_irq_isr()`. Stop the task and wait for its
+handle to clear before calibration or exclusive I2C access.
+
+## Optional BNO055 fusion IMU
+
+`__BNO055__` enables the I2C driver at address `0x28` or `0x29` in NDOF fusion
+mode. Samples report acceleration in milli-m/s², angular rate in
+milli-degrees/second, Euler heading/roll/pitch in centi-degrees, temperature
+in milli-degrees Celsius, and the four 0-3 calibration levels.
+`bno055_save_calibration()` saves the 22 offset bytes only after all calibration
+levels reach 3; `bno055_restore_calibration()` writes saved offsets and returns
+to NDOF mode. Stop the sampling task before saving/restoring calibration or
+configuring interrupts.
+
+Use `bno055_set_interrupts()` with the public `BNO055_INTERRUPT_*` mask bits
+to enable and unmask BNO055 interrupt sources, connect the configured INT pin
+to a GPIO ISR, and call `bno055_irq_isr()` there. The task then reports an
+interrupt event with the latched `INT_STATUS` byte and a fresh sample. Sensor-
+specific threshold/settings registers retain their device defaults.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
 target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, DHT, DS18B20,
 sensor metrics, min/max alarms, and ADC sensors, plus payload-size and
 UART-baud settings, GPIO buttons, multi-click buttons, PIR inputs, WS2812
-strips, a 12-LED ring, and an 8x8 matrix.
+strips, a 12-LED ring, an 8x8 matrix, single-coil and latching relays, and the
+ADXL345 accelerometer, MPU6050 IMU, and BNO055 fusion IMU.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
 to generate the initial RP2040 defaults without `dialog`; `--help` shows its
 command-line options.

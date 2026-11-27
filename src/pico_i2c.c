@@ -2,7 +2,9 @@
 
 #if defined(__PICO__) && (defined(__ds1307__) || defined(__ds3231__) || \
                           defined(__BMP280__) || defined(__BME280__) || \
-                          defined(__BMP085__) || defined(__BMP180__))
+                          defined(__BMP085__) || defined(__BMP180__) || \
+                          defined(__ADXL345__) || defined(__MPU6050__) || \
+                          defined(__BNO055__))
 
 #include "hardware/gpio.h"
 #include "pico/time.h"

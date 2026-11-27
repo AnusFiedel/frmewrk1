@@ -78,6 +78,11 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __WS2812__ "PIO-driven addressable RGB LED strips" off \
     __WS2812_RING__ "12-LED WS2812 ring helper" off \
     __WS2812_MATRIX__ "8x8 WS2812 RGB matrix helper" off \
+    __RELAY__ "GPIO relay on/off, pulse and delayed timer" off \
+    __BIRELAY__ "Two-coil latching relay with set/reset control" off \
+    __ADXL345__ "ADXL345 accelerometer with calibration and IRQ task" off \
+    __MPU6050__ "MPU6050 6-axis IMU with calibration and IRQ task" off \
+    __BNO055__ "BNO055 fusion IMU with calibration and IRQ task" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -163,6 +168,26 @@ fi
 ws2812_matrix_enabled=0
 if [[ "$choices" == *"__WS2812_MATRIX__"* ]]; then
     ws2812_matrix_enabled=1
+fi
+relay_enabled=0
+if [[ "$choices" == *"__RELAY__"* ]]; then
+    relay_enabled=1
+fi
+birelay_enabled=0
+if [[ "$choices" == *"__BIRELAY__"* ]]; then
+    birelay_enabled=1
+fi
+adxl345_enabled=0
+if [[ "$choices" == *"__ADXL345__"* ]]; then
+    adxl345_enabled=1
+fi
+mpu6050_enabled=0
+if [[ "$choices" == *"__MPU6050__"* ]]; then
+    mpu6050_enabled=1
+fi
+bno055_enabled=0
+if [[ "$choices" == *"__BNO055__"* ]]; then
+    bno055_enabled=1
 fi
 
 if ! dialog --clear --title "Frame protocol" \
@@ -255,6 +280,21 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$ws2812_matrix_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WS2812_MATRIX__ 1'
+    fi
+    if [[ "$relay_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __RELAY__ 1'
+    fi
+    if [[ "$birelay_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BIRELAY__ 1'
+    fi
+    if [[ "$adxl345_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ADXL345__ 1'
+    fi
+    if [[ "$mpu6050_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __MPU6050__ 1'
+    fi
+    if [[ "$bno055_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BNO055__ 1'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"
