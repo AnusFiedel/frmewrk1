@@ -57,13 +57,21 @@ choice_file="$(mktemp)"
 trap 'rm -f "$choice_file"' EXIT
 
 if ! dialog --clear --title "frmewrk1 configuration" \
-    --checklist "Select enabled features (Space toggles, Enter confirms):" 16 76 6 \
+    --checklist "Select enabled features (Space toggles, Enter confirms):" 22 76 14 \
     __PICO__ "RP2040 / Pico SDK + FreeRTOS target" on \
     __MAC_L2__ "Bus idle, IFS, backoff/jitter and retry MAC" on \
     __ds1307__ "DS1307 RTC driver and 1 Hz IRQ output" off \
     __ds3231__ "DS3231 RTC driver and alarm IRQ" off \
     __BMP280__ "BMP280 temperature/pressure sensor" off \
     __BME280__ "BME280 temperature/pressure/humidity sensor" off \
+    __BMP085__ "BMP085 temperature/pressure sensor" off \
+    __BMP180__ "BMP180 temperature/pressure sensor" off \
+    __DHT11__ "DHT11 GPIO temperature/humidity sensor" off \
+    __DHT22__ "DHT22 GPIO temperature/humidity sensor" off \
+    __DS18b20__ "DS18B20 multi-device One-Wire bus" off \
+    __SEN_AVG__ "Sensor average, trend and 10-sample history" off \
+    __SEN_MINMAX__ "Per-sensor minimum/maximum alarm states" off \
+    __ADC__ "RP2040 ADC channels with per-channel oversampling" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -93,6 +101,38 @@ fi
 bme280_enabled=0
 if [[ "$choices" == *"__BME280__"* ]]; then
     bme280_enabled=1
+fi
+bmp085_enabled=0
+if [[ "$choices" == *"__BMP085__"* ]]; then
+    bmp085_enabled=1
+fi
+bmp180_enabled=0
+if [[ "$choices" == *"__BMP180__"* ]]; then
+    bmp180_enabled=1
+fi
+dht11_enabled=0
+if [[ "$choices" == *"__DHT11__"* ]]; then
+    dht11_enabled=1
+fi
+dht22_enabled=0
+if [[ "$choices" == *"__DHT22__"* ]]; then
+    dht22_enabled=1
+fi
+ds18b20_enabled=0
+if [[ "$choices" == *"__DS18b20__"* ]]; then
+    ds18b20_enabled=1
+fi
+sen_avg_enabled=0
+if [[ "$choices" == *"__SEN_AVG__"* ]]; then
+    sen_avg_enabled=1
+fi
+sen_minmax_enabled=0
+if [[ "$choices" == *"__SEN_MINMAX__"* ]]; then
+    sen_minmax_enabled=1
+fi
+adc_enabled=0
+if [[ "$choices" == *"__ADC__"* ]]; then
+    adc_enabled=1
 fi
 
 if ! dialog --clear --title "Frame protocol" \
@@ -143,6 +183,30 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$bme280_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BME280__ 1'
+    fi
+    if [[ "$bmp085_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BMP085__ 1'
+    fi
+    if [[ "$bmp180_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __BMP180__ 1'
+    fi
+    if [[ "$dht11_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __DHT11__ 1'
+    fi
+    if [[ "$dht22_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __DHT22__ 1'
+    fi
+    if [[ "$ds18b20_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __DS18b20__ 1'
+    fi
+    if [[ "$sen_avg_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __SEN_AVG__ 1'
+    fi
+    if [[ "$sen_minmax_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __SEN_MINMAX__ 1'
+    fi
+    if [[ "$adc_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __ADC__ 1'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"

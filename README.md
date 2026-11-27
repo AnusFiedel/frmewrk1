@@ -91,11 +91,62 @@ of a percent. A busy conversion or I2C/compensation error is reported as
 failure. The driver accepts I2C address `0x76` or `0x77` and uses the same
 callback-based Pico I2C adapter as the RTC modules.
 
+## Optional BMP085/BMP180 drivers
+
+`__BMP085__` and `__BMP180__` enable the shared BMP085/BMP180 driver at I2C
+address `0x77`. It loads the factory coefficients and exposes a non-blocking
+measurement sequence: call `bmp180_start_measurement()` with oversampling
+0-3, then poll `bmp180_poll()` until it returns ready or error. Conversion
+waits use the supplied millisecond clock, so the task can sleep instead of
+busy-waiting. Results use hundredths of a degree Celsius and Pa. The Pico
+adapter can be bound through its register-read/write callbacks.
+
+## Optional DHT11/DHT22 drivers
+
+`__DHT11__` and `__DHT22__` enable the GPIO driver. Initialize it with the
+sensor model and GPIO number, then call `dht_read()` no more often than once
+every two seconds. It checks pulse timing and checksum, returning temperature
+and humidity in hundredths of their respective units. Use an external data
+pull-up. The timing-critical capture masks interrupts briefly; use the PIO
+variant for applications that cannot tolerate that latency.
+
+## Optional DS18B20 One-Wire bus
+
+`__DS18b20__` enables GPIO One-Wire ROM discovery for up to eight devices per
+bus. The API broadcasts a 12-bit temperature conversion, then reads each
+device by ROM and validates its scratchpad CRC. Conversion is asynchronous:
+start it with `ds18b20_start_conversion()` and poll until ready. Temperature
+is reported in milli-degrees Celsius. Use external VDD and an external
+One-Wire pull-up; parasitic-power strong-pull-up mode is not implemented.
+
+## Optional sensor metrics and alarms
+
+`__SEN_AVG__` enables per-sensor rolling history of the latest ten
+`(timestamp_ms, value)` samples. The API returns history oldest-first, integer
+average, and trend as the newest-minus-oldest value. Allocate one `sen_series_t`
+per sensor, initialize it with `sen_series_reset()`, and serialize its access
+from task context.
+
+`__SEN_MINMAX__` enables per-sensor threshold monitoring. Configure distinct
+minimum and maximum values, then call `sen_minmax_update()` for each reading.
+It reports state transitions (clear, low, or high), allowing the application
+to emit an alarm once when the state changes rather than on every sample.
+
+## Optional ADC sensors
+
+`__ADC__` enables RP2040 ADC inputs 0-3 on GPIO 26-29. Configure one
+`adc_sensor_t` per input with an oversampling count and inter-sample delay in
+microseconds, then call `adc_sensor_read_raw()` for the averaged 12-bit result
+(0-4095). Serialize ADC access from task context because the RP2040 ADC input
+selector is shared; voltage scaling and sensor-specific conversion remain
+the application's responsibility.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
-target and optional MAC, RTC, and pressure/humidity sensor modules, plus
-payload-size and UART-baud settings.
+target and optional MAC, RTC, BMP280/BME280, BMP085/BMP180, DHT, DS18B20,
+sensor metrics, min/max alarms, and ADC sensors, plus payload-size and
+UART-baud settings.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`
 to generate the initial RP2040 defaults without `dialog`; `--help` shows its
 command-line options.

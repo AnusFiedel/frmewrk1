@@ -26,6 +26,18 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      RTC_CONFIG REGEX "^#define[ \t]+__(ds1307|ds3231)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BMP280_CONFIG REGEX "^#define[ \t]+__(BMP280|BME280)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BMP180_CONFIG REGEX "^#define[ \t]+__(BMP085|BMP180)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     DHT_CONFIG REGEX "^#define[ \t]+__DHT(11|22)__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     DS18B20_CONFIG REGEX "^#define[ \t]+__DS18b20__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SEN_AVG_CONFIG REGEX "^#define[ \t]+__SEN_AVG__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SEN_MINMAX_CONFIG REGEX "^#define[ \t]+__SEN_MINMAX__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     ADC_CONFIG REGEX "^#define[ \t]+__ADC__[ \t]+1")
 
 if(BUILD_HOST_TESTS)
     enable_testing()
@@ -75,6 +87,54 @@ if(BUILD_HOST_TESTS)
         endif()
         add_test(NAME bmp280 COMMAND test_bmp280)
     endif()
+
+    if(BMP180_CONFIG)
+        add_executable(test_bmp180
+            src/bmp180.c
+            tests/test_bmp180.c
+        )
+        target_include_directories(test_bmp180 PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_bmp180 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME bmp180 COMMAND test_bmp180)
+    endif()
+
+    if(DHT_CONFIG)
+        add_executable(test_dht_decode
+            src/dht_decode.c
+            tests/test_dht_decode.c
+        )
+        target_include_directories(test_dht_decode PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_dht_decode PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME dht_decode COMMAND test_dht_decode)
+    endif()
+
+    if(DS18B20_CONFIG)
+        add_executable(test_ds18b20_decode
+            src/ds18b20_decode.c
+            tests/test_ds18b20_decode.c
+        )
+        target_include_directories(test_ds18b20_decode PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_ds18b20_decode PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME ds18b20_decode COMMAND test_ds18b20_decode)
+    endif()
+
+    if(SEN_AVG_CONFIG OR SEN_MINMAX_CONFIG)
+        add_executable(test_sen_metrics
+            src/sen_metrics.c
+            tests/test_sen_metrics.c
+        )
+        target_include_directories(test_sen_metrics PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_sen_metrics PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME sen_metrics COMMAND test_sen_metrics)
+    endif()
 endif()
 
 if(PICO_SDK_PATH)
@@ -109,7 +169,23 @@ if(PICO_SDK_PATH)
     if(BMP280_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/bmp280.c)
     endif()
-    if(RTC_CONFIG OR BMP280_CONFIG)
+    if(BMP180_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/bmp180.c)
+    endif()
+    if(DHT_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/dht.c src/dht_decode.c)
+    endif()
+    if(DS18B20_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/ds18b20.c src/ds18b20_decode.c)
+    endif()
+    if(SEN_AVG_CONFIG OR SEN_MINMAX_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/sen_metrics.c)
+    endif()
+    if(ADC_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/adc_sensor.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_adc)
+    endif()
+    if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
     endif()

@@ -4,7 +4,8 @@
 #include "frmewrk/config.h"
 
 #if defined(__PICO__) && (defined(__ds1307__) || defined(__ds3231__) || \
-                          defined(__BMP280__) || defined(__BME280__))
+                          defined(__BMP280__) || defined(__BME280__) || \
+                          defined(__BMP085__) || defined(__BMP180__))
 
 #include "hardware/i2c.h"
 
