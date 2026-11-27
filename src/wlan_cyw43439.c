@@ -1,6 +1,6 @@
 #include "frmewrk/wlan_cyw43439.h"
 
-#ifdef __WLAN_CYW43439__
+#if defined(__WLAN_CYW43439__) || defined(__WIFI__)
 
 #include "cyw43.h"
 #include "pico/cyw43_arch.h"

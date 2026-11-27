@@ -112,17 +112,29 @@ if ! dialog --clear --title "frmewrk1 configuration" \
     __sn65hvd230__ "SN65HVD230 3.3 V CAN transceiver with standby control" off \
     __I2C_SLAVE__ "RP2040 I2C slave with IRQ and RX/TX ring buffers" off \
     __SPI_SLAVE__ "RP2040 SPI slave with IRQ and RX/TX ring buffers" off \
+    __WIFI__ "Generic Wi-Fi station API via Pico W CYW43439" off \
     __WLAN_CYW43439__ "Pico W CYW43439 Wi-Fi station support" off \
     __WLAN_RTL8723__ "RTL8723 UART AT line transport" off \
     __WLAN_ESP8266_ATMODE__ "ESP8266 UART AT command transport" off \
     __WLAN_NinaW102__ "u-blox NINA-W102 UART AT line transport" off \
+    __HC0x__ "HC-05/HC-06/HC-08 Bluetooth serial UART transport" off \
     __BRIDGE_UART__ "Bidirectional UART0 <> UART1 bridge task" off \
     __BRIDGE_i2C__ "UART framed I2C master bridge with IRQ and worker task" off \
     __BRIDGE_SPI__ "UART framed SPI master bridge with IRQ and worker task" off \
     __LD2410__ "LD2410 radar UART parser and notification task" off \
     __CAN2040__ "CAN 2.0 bus via can2040 PIO implementation" off \
     __MCP2515__ "MCP2515 SPI CAN 2.0 controller" off \
+    __CMT2300A__ "CMT2300A 3-wire SPI radio register and FIFO access" off \
+    __RFM95__ "RFM95 LoRa SPI register and FIFO access (433/868 MHz)" off \
+    __RFM69__ "RFM69 SPI register and FIFO access (433/868 MHz)" off \
+    __nRF24L01__ "nRF24L01+ SPI register and payload access" off \
+    __CC1100__ "CC1101 SPI register, FIFO, and strobe access (433/868 MHz)" off \
+    __CC2531__ "CC2531 Zigbee ZNP transport over UART" off \
+    __E07900M10S__ "EBYTE E07-900M10S SX1262 SPI radio transport" off \
     __W5x00__ "W5500 SPI Ethernet controller" off \
+    __UIP_ENC28J60__ "ENC28J60 SPI Ethernet driver (without uIP stack)" off \
+    __LWIP_ENC28J60__ "lwIP netif adapter for ENC28J60" off \
+    __FRTCP_ENC28J60__ "FreeRTOS+TCP network interface for ENC28J60" off \
     2>"$choice_file"; then
     printf 'Configuration cancelled.\n' >&2
     exit 1
@@ -349,9 +361,49 @@ mcp2515_enabled=0
 if [[ "$choices" == *"__MCP2515__"* ]]; then
     mcp2515_enabled=1
 fi
+cmt2300a_enabled=0
+if [[ "$choices" == *"__CMT2300A__"* ]]; then
+    cmt2300a_enabled=1
+fi
+rfm95_enabled=0
+if [[ "$choices" == *"__RFM95__"* ]]; then
+    rfm95_enabled=1
+fi
+rfm69_enabled=0
+if [[ "$choices" == *"__RFM69__"* ]]; then
+    rfm69_enabled=1
+fi
+nrf24l01_enabled=0
+if [[ "$choices" == *"__nRF24L01__"* ]]; then
+    nrf24l01_enabled=1
+fi
+cc1100_enabled=0
+if [[ "$choices" == *"__CC1100__"* ]]; then
+    cc1100_enabled=1
+fi
+cc2531_enabled=0
+if [[ "$choices" == *"__CC2531__"* ]]; then
+    cc2531_enabled=1
+fi
+e07900m10s_enabled=0
+if [[ "$choices" == *"__E07900M10S__"* ]]; then
+    e07900m10s_enabled=1
+fi
 w5x00_enabled=0
 if [[ "$choices" == *"__W5x00__"* ]]; then
     w5x00_enabled=1
+fi
+uip_enc28j60_enabled=0
+if [[ "$choices" == *"__UIP_ENC28J60__"* ]]; then
+    uip_enc28j60_enabled=1
+fi
+lwip_enc28j60_enabled=0
+if [[ "$choices" == *"__LWIP_ENC28J60__"* ]]; then
+    lwip_enc28j60_enabled=1
+fi
+frtcp_enc28j60_enabled=0
+if [[ "$choices" == *"__FRTCP_ENC28J60__"* ]]; then
+    frtcp_enc28j60_enabled=1
 fi
 max485_enabled=0
 if [[ "$choices" == *"__MAX485__"* ]]; then
@@ -373,6 +425,10 @@ spi_slave_enabled=0
 if [[ "$choices" == *"__SPI_SLAVE__"* ]]; then
     spi_slave_enabled=1
 fi
+wifi_enabled=0
+if [[ "$choices" == *"__WIFI__"* ]]; then
+    wifi_enabled=1
+fi
 wlan_cyw43439_enabled=0
 if [[ "$choices" == *"__WLAN_CYW43439__"* ]]; then
     wlan_cyw43439_enabled=1
@@ -388,6 +444,10 @@ fi
 wlan_nina_w102_enabled=0
 if [[ "$choices" == *"__WLAN_NinaW102__"* ]]; then
     wlan_nina_w102_enabled=1
+fi
+hc0x_enabled=0
+if [[ "$choices" == *"__HC0x__"* ]]; then
+    hc0x_enabled=1
 fi
 
 if (( can2040_enabled + ow_pio_enabled + dhtxx_pio_enabled > 2 )); then
@@ -625,6 +685,9 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$spi_slave_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __SPI_SLAVE__ 1'
     fi
+    if [[ "$wifi_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __WIFI__ 1'
+    fi
     if [[ "$wlan_cyw43439_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WLAN_CYW43439__ 1'
     fi
@@ -636,6 +699,9 @@ mkdir -p "$(dirname "$OUTPUT")"
     fi
     if [[ "$wlan_nina_w102_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __WLAN_NinaW102__ 1'
+    fi
+    if [[ "$hc0x_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __HC0x__ 1'
     fi
     if [[ "$bridge_uart_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __BRIDGE_UART__ 1'
@@ -685,8 +751,43 @@ mkdir -p "$(dirname "$OUTPUT")"
     if [[ "$mcp2515_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __MCP2515__ 1'
     fi
+    if [[ "$cmt2300a_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __CMT2300A__ 1'
+    fi
+    if [[ "$rfm95_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __RFM95__ 1'
+    fi
+    if [[ "$rfm69_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __RFM69__ 1'
+    fi
+    if [[ "$nrf24l01_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __nRF24L01__ 1'
+    fi
+    if [[ "$cc1100_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __CC1100__ 1'
+    fi
+    if [[ "$cc2531_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __CC2531__ 1'
+        printf '%s\n' \
+            '#define APP_CC2531_UART_INDEX 1u' \
+            '#define APP_CC2531_UART_TX_PIN 4u' \
+            '#define APP_CC2531_UART_RX_PIN 5u' \
+            '#define APP_CC2531_BAUD_RATE 115200u'
+    fi
+    if [[ "$e07900m10s_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __E07900M10S__ 1'
+    fi
     if [[ "$w5x00_enabled" -eq 1 ]]; then
         printf '%s\n' '#define __W5x00__ 1'
+    fi
+    if [[ "$uip_enc28j60_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __UIP_ENC28J60__ 1'
+    fi
+    if [[ "$lwip_enc28j60_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __LWIP_ENC28J60__ 1'
+    fi
+    if [[ "$frtcp_enc28j60_enabled" -eq 1 ]]; then
+        printf '%s\n' '#define __FRTCP_ENC28J60__ 1'
     fi
     printf '\n'
     printf '#define APP_FRAME_MAX_PAYLOAD %su\n' "$payload_max"

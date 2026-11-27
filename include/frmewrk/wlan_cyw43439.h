@@ -3,7 +3,7 @@
 
 #include "frmewrk/config.h"
 
-#ifdef __WLAN_CYW43439__
+#if defined(__WLAN_CYW43439__) || defined(__WIFI__)
 
 #include <stdbool.h>
 #include <stdint.h>

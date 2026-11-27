@@ -600,6 +600,93 @@ acceptance filters are not exposed. The MCP2515 interrupt output is not
 enabled; poll from task context and serialize all calls. The driver owns its
 SPI peripheral.
 
+## Optional CMT2300A radio transport
+
+`__CMT2300A__` enables register and FIFO access over the CMT2300A's
+half-duplex, 3-wire SDIO interface. The register and FIFO chip-select pins are
+configured separately. The transport uses software-clocked SPI mode 0, with
+`spi_clock_hz` limited to 500 kHz. The application supplies all RF, packet,
+and interrupt register settings; this module does not select a frequency,
+modulation, or packet profile. FIFO reads and writes select RX/read and
+TX/write mode respectively, while FIFO clearing is explicit. The application
+must manage FIFO occupancy, packet framing, chip modes, and interrupts; this
+module does not provide packet-level TX/RX operations. Serialize calls from
+task context.
+
+## Optional RFM95 LoRa radio transport
+
+`__RFM95__` enables an SPI-mode-0 driver for SX1276-compatible RFM95 radios.
+It resets and checks the chip, supports raw register and FIFO transfers, and
+provides LoRa sleep/standby/TX/RX mode selection. `rfm95_set_frequency()` sets
+the synthesizer frequency and selects the chip's low-frequency path below
+525 MHz; the hardware module and antenna must support the requested band
+(including 433 or 868 MHz). The application supplies modem, packet, IRQ, and
+power settings through the register interface. FIFO pointers and packet
+processing are not managed by the driver. Serialize calls from task context.
+
+## Optional RFM69 radio transport
+
+`__RFM69__` enables an SPI-mode-0 driver for RFM69 radios. It resets and
+verifies the device, provides raw register and FIFO transfers, and supports
+sleep, standby, synthesizer, TX, and RX mode selection. `rfm69_set_frequency()`
+programs the frequency synthesizer; the selected module and antenna must
+support the requested frequency (including 433 or 868 MHz). Reset polarity,
+modem, packet, and interrupt settings are configured by the application.
+FIFO framing and packet processing are not managed by the driver. Serialize
+calls from task context.
+
+## Optional nRF24L01+ radio transport
+
+`__nRF24L01__` enables an SPI-mode-0 transport for nRF24L01+ compatible
+radios. It provides register access, status reads, fixed-width payload FIFO
+transfers (1–32 bytes), FIFO flush commands, CE control, and optional polling
+of the active-low IRQ pin. The application must configure the channel,
+addresses, data rate, CRC, and TX/RX mode through the register interface;
+payload transfers do not start a transmission or clear IRQ flags automatically.
+Serialize calls from task context.
+
+## Optional CC1101 radio transport
+
+`__CC1100__` enables an SPI-mode-0 CC1101 register and FIFO driver with
+chip-ready timeout handling, reset/strobe commands, and frequency programming.
+Set the crystal frequency in `cc1101_config_t`; `cc1101_set_frequency()`
+accepts the chip's 300–348, 387–464, and 779–928 MHz bands, including 433 and
+868 MHz modules. Application code supplies modulation, packet, GDO, and IRQ
+configuration. FIFO framing and packet handling are not included. Serialize
+calls from task context.
+
+## Optional E07-900M10S SX1262 radio transport
+
+`__E07900M10S__` enables an SPI-mode-0 transport for the EBYTE E07-900M10S
+module with an SX1262. Configure SPI, CS, RESET, BUSY pins, SPI clock, and a
+BUSY timeout in `e07900m10s_config_t`. It provides reset, command, register,
+buffer, packet-type, standby, TX/RX, frequency, status, and IRQ-status access.
+TX/RX timeout arguments are 24-bit RTC ticks (15.625 microseconds per tick).
+`0xFFFFFF` selects continuous reception for RX.
+The frequency helper accepts the SX1262 range of 150–960 MHz; verify the exact
+module's RF band and local regulations before transmitting. Modulation,
+packet parameters, TX power, RF-switch control, and DIO1 interrupt handling
+remain application responsibilities. Serialize calls from task context.
+
+## Optional CC2531 ZNP UART transport
+
+`__CC2531__` enables a UART transport for a CC2531 running compatible TI ZNP
+firmware. It frames outgoing MT commands and validates incoming MT frames
+(`FE LEN CMD0 CMD1 DATA FCS`, XOR FCS), then reports complete frames through a
+FreeRTOS callback. Data is limited to 250 bytes per frame. The callback's frame
+pointer is valid only for the duration of the callback. This is a
+transport/protocol layer, not a Zigbee network manager; application code
+remains responsible for ZNP command sequencing and network setup.
+
+The default UART is UART1 on GPIO 4 (RP2040 TX to dongle RX) and GPIO 5
+(RP2040 RX from dongle TX), 115200 baud, 8N1. Connect ground and use 3.3 V
+UART levels. USB-only CC2531 firmware is not supported by this UART module.
+The driver owns UART1 by default and cannot be enabled together with
+`__LD2410__` or `__BRIDGE_UART__` because they use the same UART resources.
+After requesting task stop, wait for the task to exit before calling
+`cc2531_znp_deinit()`. Call the transmit API from task context; concurrent
+transmitters are serialized internally.
+
 ## Optional W5500 SPI Ethernet controller
 
 `__W5x00__` enables the W5500 SPI transport. Initialization resets the chip
@@ -610,6 +697,42 @@ RX-buffer blocks using W5500 block-select values; the socket block helpers are
 defined in `w5500.h`. No DHCP client, socket API, or IP stack is included, so
 the application or a separate networking layer must manage sockets and buffers.
 The driver owns its SPI peripheral; serialize calls from task context.
+
+## Optional ENC28J60 SPI Ethernet driver
+
+`__UIP_ENC28J60__` enables the ENC28J60 SPI controller driver. It initializes
+the RX/TX memory rings, configures a unicast MAC address and full-duplex PHY,
+and provides bounded frame send/receive calls. Frames passed to the driver do
+not include the Ethernet FCS; the controller appends or strips it. This step
+provides the hardware driver only: uIP headers, sources, timers, and packet
+processing are not bundled or linked. uIP glue can be added separately.
+
+## Optional lwIP ENC28J60 netif
+
+`__LWIP_ENC28J60__` adds a lwIP Ethernet netif around the ENC28J60 driver.
+The application supplies the lwIP/FreeRTOS port and an existing CMake target
+via `-DLWIP_TARGET=<target>`. Call `lwip_enc28j60_add()` with the static IPv4
+configuration and `tcpip_input` (or the application's lwIP input callback),
+then call `netif_set_up()` and `netif_set_link_up()` as appropriate. Poll
+`lwip_enc28j60_poll()` from a task to receive frames; it copies each frame into
+a lwIP pbuf and passes it to the netif input callback. The driver serializes
+SPI access with a FreeRTOS mutex. Remove the netif through
+`lwip_enc28j60_remove()` from lwIP's core context after stopping the polling
+task. DHCP, link-state detection, and lwIP initialization/timers remain the
+application's responsibility.
+
+## Optional FreeRTOS+TCP ENC28J60 network interface
+
+`__FRTCP_ENC28J60__` provides the FreeRTOS+TCP network-interface callbacks and
+ENC28J60 receive polling. The application must provide an existing CMake target
+via `-DFREERTOS_TCP_TARGET=<target>` that supplies the FreeRTOS+TCP headers and
+link requirements, configure the driver with
+`freertos_tcp_enc28j60_configure()` before starting the IP task, and use the
+same MAC address in the FreeRTOS+TCP network configuration. Poll
+`freertos_tcp_enc28j60_poll()` from one application task to deliver received
+frames to the IP task. Stop polling and shut down the IP task before calling
+`freertos_tcp_enc28j60_deinit()`. This adapter supports one interface and does
+not configure IP settings, perform DHCP, or manage link-state notifications.
 
 ## Optional CAN transceiver control
 
@@ -661,6 +784,19 @@ Credentials remain caller-owned and are not persisted by the module.
 `wlan_cyw43439_set_led()` controls the onboard WLAN LED. Deinitialization
 disconnects and releases the CYW43 driver.
 
+## Optional generic Wi-Fi station API
+
+`__WIFI__` exposes a generic `wifi_*` station API backed by the Pico W
+CYW43439 driver. It requires a Pico W-compatible board and the Pico-SDK target
+required by `__WLAN_CYW43439__`. Call `wifi_init()` and then
+`wifi_connect()` with the SSID, password, `wifi_authentication_t` value, and
+timeout. Authentication modes are OPEN, WPA-TKIP-PSK, WPA2-AES-PSK, and
+WPA2-mixed-PSK. `wifi_is_connected()` reports link state and `wifi_deinit()`
+releases the driver. Credentials remain caller-owned and are not persisted.
+CYW43439 is the currently implemented backend.
+This generic facade and the vendor-specific WLAN API share one driver instance;
+initialize it through only one API.
+
 ## Optional RTL8723 UART AT transport
 
 `__WLAN_RTL8723__` enables a generic UART AT line transport for RTL8723-based
@@ -690,6 +826,16 @@ NINA-W102 firmware or AT dialect and does not implement connection management;
 use commands documented for the installed firmware. Serialize access to its
 dedicated UART from task context.
 
+## Optional HC-05/HC-06/HC-08 Bluetooth serial transport
+
+`__HC0x__` enables a raw UART byte transport for HC-05/HC-06 Bluetooth SPP
+modules and HC-08 BLE UART modules. `hc0x_write()` sends arbitrary bytes;
+`hc0x_read()` drains currently available bytes without blocking. The caller
+selects UART, pins, and baud rate, since defaults and AT-command behavior vary
+by module and firmware. This does not implement Bluetooth pairing, a BLE stack,
+or vendor-specific AT commands. The module UART is owned by this driver while
+initialized; serialize writes from task context.
+
 ## Configuration
 
 `bash scripts/menuconfig.sh` provides a `dialog` checklist for the RP2040
@@ -701,8 +847,10 @@ MAX31865/MAX31855/MAX6675, WS2812 strips/PIO, a 12-LED ring, an 8x8 matrix,
 single-coil and latching relays, LD2410, ADXL345 accelerometer, MPU6050 IMU,
 BNO055 fusion IMU, HX711 load-cell ADC, A4988, DRV8825 stepper drivers, servo
 PWM, PWM DC motor, generic storage, littlefs, W25Q256, MAX485/MAX3485,
-ISO1050/SN65HVD230, I2C/SPI slave, CYW43439 WLAN, RTL8723 UART, ESP8266 AT,
-NINA-W102 UART, CAN2040, MCP2515, W5500 Ethernet.
+ISO1050/SN65HVD230, I2C/SPI slave, generic Wi-Fi, CYW43439 WLAN, RTL8723 UART,
+ESP8266 AT, NINA-W102 UART, HC-05/HC-06/HC-08 Bluetooth UART, CAN2040, MCP2515,
+E07-900M10S/SX1262, W5500 Ethernet, ENC28J60/uIP and
+ENC28J60/lwIP.
 The UART bridge options use the standard UART0/UART1 pin pairs, with the
 UART/I2C and UART/SPI master bridges as alternatives.
 It writes `include/frmewrk/config.h`. Use `bash scripts/menuconfig.sh --defaults`

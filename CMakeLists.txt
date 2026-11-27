@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.13)
 
 option(BUILD_HOST_TESTS "Build host-side protocol tests" ON)
+set(LWIP_TARGET "" CACHE STRING
+    "Existing CMake target that provides lwIP headers and link requirements")
+set(FREERTOS_TCP_TARGET "" CACHE STRING
+    "Existing CMake target that provides FreeRTOS+TCP headers and link requirements")
 
 if(DEFINED ENV{PICO_SDK_PATH})
     set(PICO_SDK_PATH "$ENV{PICO_SDK_PATH}")
@@ -35,11 +39,15 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_CYW43439_CONFIG REGEX "^#define[ \t]+__WLAN_CYW43439__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WIFI_CONFIG REGEX "^#define[ \t]+__WIFI__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_RTL8723_CONFIG REGEX "^#define[ \t]+__WLAN_RTL8723__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_ESP8266_ATMODE_CONFIG REGEX "^#define[ \t]+__WLAN_ESP8266_ATMODE__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_NINA_W102_CONFIG REGEX "^#define[ \t]+__WLAN_NinaW102__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     HC0X_CONFIG REGEX "^#define[ \t]+__HC0x__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      RTC_CONFIG REGEX "^#define[ \t]+__(ds1307|ds3231)__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -129,7 +137,27 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      MCP2515_CONFIG REGEX "^#define[ \t]+__MCP2515__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CMT2300A_CONFIG REGEX "^#define[ \t]+__CMT2300A__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     RFM95_CONFIG REGEX "^#define[ \t]+__RFM95__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     RFM69_CONFIG REGEX "^#define[ \t]+__RFM69__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     NRF24L01_CONFIG REGEX "^#define[ \t]+__nRF24L01__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CC1100_CONFIG REGEX "^#define[ \t]+__CC1100__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CC2531_CONFIG REGEX "^#define[ \t]+__CC2531__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     E07900M10S_CONFIG REGEX "^#define[ \t]+__E07900M10S__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      W5X00_CONFIG REGEX "^#define[ \t]+__W5x00__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     UIP_ENC28J60_CONFIG REGEX "^#define[ \t]+__UIP_ENC28J60__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LWIP_ENC28J60_CONFIG REGEX "^#define[ \t]+__LWIP_ENC28J60__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     FRTCP_ENC28J60_CONFIG REGEX "^#define[ \t]+__FRTCP_ENC28J60__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      OW_PIO_CONFIG REGEX "^#define[ \t]+__OW_PIO__[ \t]+1")
 
@@ -146,6 +174,11 @@ if((BRIDGE_UART_CONFIG AND BRIDGE_I2C_CONFIG) OR
 endif()
 if(BRIDGE_UART_CONFIG AND LD2410_CONFIG)
     message(FATAL_ERROR "__BRIDGE_UART__ uses both UARTs; disable it for __LD2410__")
+endif()
+if(CC2531_CONFIG AND (BRIDGE_UART_CONFIG OR LD2410_CONFIG))
+    message(FATAL_ERROR
+        "__CC2531__ cannot be enabled together with __BRIDGE_UART__ or "
+        "__LD2410__ because they share UART resources")
 endif()
 
 if(BUILD_HOST_TESTS)
@@ -256,6 +289,19 @@ if(BUILD_HOST_TESTS)
             target_compile_options(test_sen_metrics PRIVATE -Wall -Wextra -Wpedantic -Werror)
         endif()
         add_test(NAME sen_metrics COMMAND test_sen_metrics)
+    endif()
+
+    if(CC2531_CONFIG)
+        add_executable(test_cc2531_znp
+            src/cc2531_znp_codec.c
+            tests/test_cc2531_znp.c
+        )
+        target_include_directories(test_cc2531_znp PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_cc2531_znp PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME cc2531_znp_protocol COMMAND test_cc2531_znp)
     endif()
 endif()
 
@@ -417,12 +463,85 @@ if(PICO_SDK_PATH)
             hardware_spi
         )
     endif()
+    if(CMT2300A_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/cmt2300a.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
+    endif()
+    if(RFM95_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/rfm95.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(RFM69_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/rfm69.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(NRF24L01_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/nrf24l01.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(CC1100_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/cc1101.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(CC2531_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE
+            src/cc2531.c
+            src/cc2531_znp_codec.c
+        )
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
+    endif()
+    if(E07900M10S_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/e07900m10s.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
     if(W5X00_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/w5500.c)
         target_link_libraries(frmewrk1_pico PRIVATE
             hardware_gpio
             hardware_spi
         )
+    endif()
+    if(UIP_ENC28J60_CONFIG OR LWIP_ENC28J60_CONFIG OR
+       FRTCP_ENC28J60_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/enc28j60.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_spi
+        )
+    endif()
+    if(LWIP_ENC28J60_CONFIG)
+        if(NOT LWIP_TARGET OR NOT TARGET "${LWIP_TARGET}")
+            message(FATAL_ERROR
+                "__LWIP_ENC28J60__ requires -DLWIP_TARGET=<existing target> "
+                "providing lwIP headers and link requirements")
+        endif()
+        target_sources(frmewrk1_pico PRIVATE src/lwip_enc28j60.c)
+        target_link_libraries(frmewrk1_pico PRIVATE "${LWIP_TARGET}")
+    endif()
+    if(FRTCP_ENC28J60_CONFIG)
+        if(NOT FREERTOS_TCP_TARGET OR NOT TARGET "${FREERTOS_TCP_TARGET}")
+            message(FATAL_ERROR
+                "__FRTCP_ENC28J60__ requires "
+                "-DFREERTOS_TCP_TARGET=<existing target> providing "
+                "FreeRTOS+TCP headers and link requirements")
+        endif()
+        target_sources(frmewrk1_pico PRIVATE src/freertos_tcp_enc28j60.c)
+        target_link_libraries(frmewrk1_pico PRIVATE "${FREERTOS_TCP_TARGET}")
     endif()
     if(WS2812_CONFIG OR WS2812_RING_CONFIG OR WS2812_MATRIX_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ws2812.c)
@@ -502,16 +621,19 @@ if(PICO_SDK_PATH)
             hardware_spi
         )
     endif()
-    if(WLAN_CYW43439_CONFIG)
+    if(WLAN_CYW43439_CONFIG OR WIFI_CONFIG)
         if(NOT TARGET pico_cyw43_arch_lwip_threadsafe_background)
             message(FATAL_ERROR
-                "__WLAN_CYW43439__ requires a Pico W-compatible board with "
+                "__WLAN_CYW43439__ and __WIFI__ require a Pico W-compatible board with "
                 "pico_cyw43_arch_lwip_threadsafe_background")
         endif()
         target_sources(frmewrk1_pico PRIVATE src/wlan_cyw43439.c)
         target_link_libraries(frmewrk1_pico PRIVATE
             pico_cyw43_arch_lwip_threadsafe_background
         )
+    endif()
+    if(WIFI_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wifi.c)
     endif()
     if(WLAN_RTL8723_CONFIG OR WLAN_ESP8266_ATMODE_CONFIG OR
        WLAN_NINA_W102_CONFIG)
@@ -526,6 +648,10 @@ if(PICO_SDK_PATH)
     endif()
     if(WLAN_NINA_W102_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/wlan_nina_w102.c)
+    endif()
+    if(HC0X_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/hc0x.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_uart)
     endif()
     if(LD2410_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/ld2410.c)
