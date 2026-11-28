@@ -3,7 +3,7 @@
 
 #include "frmewrk/config.h"
 
-#ifdef __BLUETOOTH__
+#if defined(__BLUETOOTH__) || defined(__BT__)
 
 #include "FreeRTOS.h"
 

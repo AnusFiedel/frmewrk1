@@ -971,8 +971,9 @@ initialize it through only one API.
 
 ## Optional Pico W Bluetooth LE peripheral
 
-`__BLUETOOTH__` starts a BTstack BLE peripheral on the Pico W/CYW43439 and
-exposes the Nordic UART Service (NUS). It uses the fixed GAP device name
+`__BLUETOOTH__` starts a BTstack BLE peripheral on the Pico W/CYW43439.
+`__BT__` is a compatibility alias for the same Bluetooth implementation.
+It exposes the Nordic UART Service (NUS) and uses the fixed GAP device name
 `frmewrk1`. `bluetooth_init()` starts the BTstack worker task; the RX callback
 receives client writes, and the state callback reports startup, advertising,
 connection, or failure. Callbacks run in the Bluetooth task and should not
@@ -985,6 +986,27 @@ and CYW43 targets. It cannot be enabled with `__WIFI__` or
 `__WLAN_CYW43439__` in the same build because those features share the CYW43439
 radio/driver. This initial implementation is BLE peripheral only, not a
 Bluetooth Classic or BLE central stack.
+
+## Optional Matter transport facades
+
+`__MATTER_THREAD__` enables the platform-neutral Matter-over-Thread lifecycle
+facade. A target SDK supplies start, stop, and commissioning callbacks.
+`__MATTER_WIFI__` provides the equivalent callback-based Matter-over-Wi-Fi
+lifecycle facade. These modules are transport adapters only; they do not bundle
+a complete Matter SDK, certifiable commissioning stack, or device data model.
+The application must connect the callbacks to a vendor Matter implementation
+and serialize lifecycle calls.
+
+## Optional hardware abstraction layer
+
+`__HAL__` enables a platform-neutral callback facade for I2C, SPI, IMU, WLAN,
+Wi-Fi, and three-channel SoftUART operations. Assign only the needed callback
+function pointers and contexts on `hal_t`, then call `hal_i2c_*()`,
+`hal_spi_transfer()`, `hal_imu_read()`, `hal_wlan_connect()`,
+`hal_wifi_connect()`, and `hal_softuart_*()`. Unsupported or unconfigured
+operations return `HAL_UNSUPPORTED`. The HAL contains no vendor calls and does
+not initialize physical buses by itself; platform drivers register callbacks
+through the application.
 
 ## Optional RTL8723 UART AT transport
 

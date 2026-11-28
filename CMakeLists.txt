@@ -45,6 +45,12 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BLUETOOTH_CONFIG REGEX "^#define[ \t]+__BLUETOOTH__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BT_CONFIG REGEX "^#define[ \t]+__BT__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MATTER_THREAD_CONFIG REGEX "^#define[ \t]+__MATTER_THREAD__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MATTER_WIFI_CONFIG REGEX "^#define[ \t]+__MATTER_WIFI__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_RTL8723_CONFIG REGEX "^#define[ \t]+__WLAN_RTL8723__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      WLAN_ESP8266_ATMODE_CONFIG REGEX "^#define[ \t]+__WLAN_ESP8266_ATMODE__[ \t]+1")
@@ -112,6 +118,20 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      CJMCU3247_CONFIG REGEX "^#define[ \t]+__CJMCU3247__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      SOFTUART_CONFIG REGEX "^#define[ \t]+__SOFTUART__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LINUX_X86_SIM_CONFIG REGEX "^#define[ \t]+__LINUX_x86_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LINUX_RPI_SIM_CONFIG REGEX "^#define[ \t]+__LINUX_RPi_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MACOS_X86_SIM_CONFIG REGEX "^#define[ \t]+__MACOS_x86_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     MACOS_M2_SIM_CONFIG REGEX "^#define[ \t]+__MACOS_M2_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WIN_X86_SIM_CONFIG REGEX "^#define[ \t]+__WIN_x86_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WIN_ARM_SIM_CONFIG REGEX "^#define[ \t]+__WIN_ARM_SIM__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     HAL_CONFIG REGEX "^#define[ \t]+__HAL__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BTN_CONFIG REGEX "^#define[ \t]+__BTN__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -215,9 +235,11 @@ endif()
 if(ZIGBEE_CONFIG AND NOT CC2531_CONFIG)
     message(FATAL_ERROR "__ZIGBEE__ requires __CC2531__ ZNP support")
 endif()
-if(BLUETOOTH_CONFIG AND (WIFI_CONFIG OR WLAN_CYW43439_CONFIG))
+if((BLUETOOTH_CONFIG OR BT_CONFIG) AND
+   (WIFI_CONFIG OR WLAN_CYW43439_CONFIG OR MATTER_WIFI_CONFIG))
     message(FATAL_ERROR
-        "__BLUETOOTH__ and CYW43439 Wi-Fi are exclusive in this build")
+        "__BLUETOOTH__/__BT__ cannot share CYW43439 Wi-Fi/Matter-Wi-Fi "
+        "resources in this build")
 endif()
 if(BLUEPILL_CONFIG AND BLACK_PILL_CONFIG)
     message(FATAL_ERROR "__BLUEPILL__ and __BLACK_PILL__ are mutually exclusive")
@@ -225,6 +247,34 @@ endif()
 
 if(BUILD_HOST_TESTS)
     enable_testing()
+    if(LINUX_X86_SIM_CONFIG OR LINUX_RPI_SIM_CONFIG OR
+       MACOS_X86_SIM_CONFIG OR MACOS_M2_SIM_CONFIG OR
+       WIN_X86_SIM_CONFIG OR WIN_ARM_SIM_CONFIG)
+        add_executable(test_host_sim
+            src/host_sim.c
+            tests/test_host_sim.c
+        )
+        target_include_directories(test_host_sim PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_host_sim PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME host_sim COMMAND test_host_sim)
+    endif()
+
+    if(NOT PICO_SDK_PATH)
+        add_executable(test_host_serial
+            src/frame.c
+            src/host_serial.c
+            tests/test_host_serial.c
+        )
+        target_include_directories(test_host_serial PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_host_serial PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME host_serial COMMAND test_host_serial)
+    endif()
     add_executable(test_frame
         src/frame.c
         tests/test_frame.c
@@ -383,6 +433,45 @@ if(BUILD_HOST_TESTS)
                 -Wall -Wextra -Wpedantic -Werror)
         endif()
         add_test(NAME wlan_w80x COMMAND test_wlan_w80x)
+    endif()
+
+    if(HAL_CONFIG)
+        add_executable(test_hal
+            src/hal.c
+            tests/test_hal.c
+        )
+        target_include_directories(test_hal PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_hal PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME hal COMMAND test_hal)
+    endif()
+
+    if(MATTER_THREAD_CONFIG)
+        add_executable(test_matter_thread
+            src/matter_thread.c
+            tests/test_matter_thread.c
+        )
+        target_include_directories(test_matter_thread PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_matter_thread PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME matter_thread COMMAND test_matter_thread)
+    endif()
+
+    if(MATTER_WIFI_CONFIG)
+        add_executable(test_matter_wifi
+            src/matter_wifi.c
+            tests/test_matter_wifi.c
+        )
+        target_include_directories(test_matter_wifi PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_matter_wifi PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME matter_wifi COMMAND test_matter_wifi)
     endif()
 
     if(DHT_CONFIG)
@@ -798,7 +887,7 @@ if(PICO_SDK_PATH)
     if(WIFI_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/wifi.c)
     endif()
-    if(BLUETOOTH_CONFIG)
+    if(BLUETOOTH_CONFIG OR BT_CONFIG)
         if(NOT TARGET pico_btstack_ble OR
            NOT TARGET pico_btstack_cyw43 OR
            NOT TARGET pico_cyw43_arch_none OR
@@ -847,6 +936,15 @@ if(PICO_SDK_PATH)
     endif()
     if(WLAN_W80X_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/wlan_w80x.c)
+    endif()
+    if(MATTER_THREAD_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/matter_thread.c)
+    endif()
+    if(MATTER_WIFI_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/matter_wifi.c)
+    endif()
+    if(HAL_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/hal.c)
     endif()
     if(CAN2040_CONFIG)
         if(NOT CAN2040_PATH AND DEFINED ENV{CAN2040_PATH})

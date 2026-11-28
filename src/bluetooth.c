@@ -1,6 +1,6 @@
 #include "frmewrk/bluetooth.h"
 
-#ifdef __BLUETOOTH__
+#if defined(__BLUETOOTH__) || defined(__BT__)
 
 #include "btstack.h"
 #include "bluetooth_nus.h"
