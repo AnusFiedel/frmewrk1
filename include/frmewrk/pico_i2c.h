@@ -7,7 +7,8 @@
                           defined(__BMP280__) || defined(__BME280__) || \
                           defined(__BMP085__) || defined(__BMP180__) || \
                           defined(__BH1750__) || defined(__TSL2591__) || \
-                          defined(__VEML7700__) || \
+                          defined(__VEML7700__) || defined(__SHT__) || \
+                          defined(__PN532__) || \
                           defined(__ADXL345__) || defined(__MPU6050__) || \
                           defined(__BNO055__) || defined(__2xC256__) || \
                           defined(__MB85RC256V__))

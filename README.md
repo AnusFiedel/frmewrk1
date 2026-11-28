@@ -65,8 +65,15 @@ cmake --build build-pico2
 
 ## ESP32 firmware (classic ESP32)
 
-`__ESP32_x__` is enabled by the ESP-IDF configuration in `esp32/main/include`.
-This initial target supports the classic ESP32 and reuses the shared frame
+`__ESP32__` selects the shared ESP32 target support. `__ESP32_WROOM__` selects
+classic ESP32/WROOM modules, `__ESP32_Cx__` selects ESP32-C2/C3/C6/C61 targets,
+and `__ESP32_Sx__` selects ESP32-S2/S3 targets. `__ESP32_x__` remains available
+as a compatibility alias for the classic ESP32 target. The ESP-IDF configuration
+in `esp32/main/include` must enable exactly the applicable family macros and
+the selected IDF target must match; Cx, Sx and WROOM macros are mutually
+exclusive.
+
+The initial target reuses the shared frame
 codec and MAC logic; Pico-specific peripheral modules are not included. It
 receives frames on UART1 (GPIO 16 RX, GPIO 17 TX) at 115200 baud. Override the
 UART settings in that target's `frmewrk/config.h` for boards where those pins
@@ -75,7 +82,9 @@ are unavailable. The application can override the weak `app_on_frame()` hook.
 Build with ESP-IDF 5.x:
 
 ```sh
-idf.py -C esp32 set-target esp32
+idf.py -C esp32 set-target esp32       # WROOM/classic
+# idf.py -C esp32 set-target esp32c3   # ESP32-Cx
+# idf.py -C esp32 set-target esp32s3   # ESP32-Sx
 idf.py -C esp32 build
 ```
 
@@ -100,10 +109,12 @@ to consume decoded frames.
 
 ## W806 firmware
 
-`__W80X__` is provided for WinnerMicro W806 boards by the adapter sources in
-`w80x/`. It uses UART1 (PB6 TX, PB7 RX) at 115200 baud and runs the shared
-frame parser in a FreeRTOS task. This target currently covers W806 only, not
-W801. The referenced `wm-sdk-w806` checkout is a community-maintained SDK
+`__W80X__` provides WinnerMicro W801/W806 target support by the adapter sources
+in `w80x/`. Set `APP_W80X_VARIANT` to `"W801"` or `"W806"` in the W80x config
+header. W806 uses UART1 (PB6 TX, PB7 RX); W801 must use pins and UART instances
+provided by the selected W801 SDK variant. Both variants run the shared frame
+parser in a FreeRTOS task at 115200 baud by default. The referenced SDK
+checkout is a community-maintained SDK
 clone; verify its API and board pin mapping against the specific SDK/board
 version in use.
 
@@ -119,6 +130,22 @@ the SDK's `app/src/` tree (put the config header under
 Then configure the SDK toolchain with `make menuconfig` and build from its
 root with `make`. The SDK demo's FreeRTOS heap region is used by this entry
 point; check that it matches the memory layout of the selected W806 board.
+
+`__WLAN_W80x__` enables callback-based W80x WLAN/AT handling. It supplies
+station-connect, disconnect, and connection-state operations while the
+application provides the vendor SDK command executor.
+
+## Other MCU targets
+
+`__nrf52840__` marks nRF52840 targets. It does not replace an nRF Connect SDK,
+Nordic SoftDevice, or board support package.
+
+`__LF_RV110X__` marks Luxfox RV110x targets. An RV110x SDK and board adapter
+must supply Linux/Buildroot or Rockchip-specific services before enabling it.
+
+`__BLUEPILL__` and `__BLACK_PILL__` mark STM32 Blue Pill and Black Pill targets.
+The macros are mutually exclusive and do not imply a vendor HAL or board
+configuration on their own.
 
 ## Optional MAC layer
 
@@ -217,6 +244,16 @@ illuminance in milli-lux; saturation is reported separately. The conversion
 scales the ALS count using the selected integration time and gain. Use the
 shared register-based Pico I2C adapter.
 
+## Optional SHT20/SHT21/SHT25 and SHT30/SHT31/SHT35 sensors
+
+`__SHT__` enables the shared I2C temperature and humidity driver. SHT2x
+sensors use address `0x40`; SHT3x sensors use `0x44` or `0x45`. Pass the exact
+model and address to `sht_init()`, then use `sht_start_measurement()` and
+`sht_poll()` with the current millisecond tick. Samples contain temperature in
+hundredths of a degree Celsius and relative humidity in hundredths of a
+percent. Both families validate Sensirion CRC-8 checksums. The Pico adapter
+uses the shared raw I2C callbacks.
+
 ## Optional DHT11/DHT22 drivers
 
 `__DHT11__` and `__DHT22__` enable the GPIO driver. Initialize it with the
@@ -280,6 +317,41 @@ program image between buses on the same PIO block; each bus needs a different
 state machine and GPIO. The primitives do not implement ROM search or strong
 pull-up for parasite-powered devices. Provide an external pull-up to 3.3 V and
 adjust the defaults if another PIO module uses that block.
+
+## Optional TMP36, NTC10K/NTC20K, PN532 and RL136 modules
+
+`__TMP36__` enables a callback-based TMP36 temperature converter. Initialize it
+with the ADC callback, supply voltage in millivolts, and ADC maximum count;
+readings are returned in centi-degrees Celsius. `__NTC__` enables a Beta-model
+NTC10K or NTC20K converter with a fixed resistor equal to the nominal thermistor
+resistance. It accepts ADC callback, maximum count, Beta value, and nominal
+temperature (default 25 C).
+
+`__PN532__` enables a minimal I2C PN532 NFC reader. Initialize it at address
+`0x24`, configure SAM, read the firmware version, and poll passive targets with
+the raw I2C callbacks. `__RL136__` enables a digital fill-level/flood sensor
+through a callback or `rl136_init_gpio()` on Pico; `active_low` selects the
+sensor's alarm polarity.
+
+## Optional CJMCU-3247 0-20 mA module
+
+`__CJMCU3247__` enables a callback-based 0-20 mA input converter. Initialize
+it with the ADC callback, ADC reference voltage in millivolts, maximum ADC
+count, and shunt resistance in milliohms. `cjmcu3247_read_microamp()` returns
+the measured current in microamperes. The module does not impose a sensor
+interpretation beyond the current-loop reading.
+
+## Optional three-channel software UART
+
+`__SOFTUART__` enables three IRQ-timed software UART channels without PIO.
+Initialize with `softuart_init()`, configure each channel with
+`softuart_configure_channel(index, tx_pin, rx_pin)`, and use
+`softuart_write()`, `softuart_write_bytes()`, `softuart_available()`, and
+`softuart_read()`. The implementation uses GPIO falling-edge IRQs for RX start
+bits and a repeating timer for half-bit RX sampling and TX bit timing. It uses
+8-N-1 frames and fixed 128-byte RX/TX ring buffers. TX pins idle high and RX
+pins use the Pico internal pull-up. Supported baud rates are 300-500000 baud;
+all channels share one timing block and must use distinct GPIO pins.
 
 ## Optional sensor metrics and alarms
 

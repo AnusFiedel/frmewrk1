@@ -1,6 +1,8 @@
 #ifndef FRMEWRK_CONFIG_H
 #define FRMEWRK_CONFIG_H
 
+#define __ESP32__ 1
+#define __ESP32_WROOM__ 1
 #define __ESP32_x__ 1
 #define __MAC_L2__ 1
 

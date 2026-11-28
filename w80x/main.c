@@ -50,7 +50,7 @@ static void frame_rx_task(void *argument)
                 printf("discarded malformed frame\r\n");
             }
         } else if (status != HAL_TIMEOUT) {
-            printf("W806 UART1 receive failed\r\n");
+            printf("W80x UART1 receive failed\r\n");
             vTaskDelay(pdMS_TO_TICKS(10u));
         }
     }

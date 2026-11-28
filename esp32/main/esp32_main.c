@@ -11,6 +11,30 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(__ESP32_Cx__) && (defined(__ESP32_Sx__) || defined(__ESP32_WROOM__))
+#error "__ESP32_Cx__ cannot be combined with __ESP32_Sx__ or __ESP32_WROOM__"
+#endif
+#if defined(__ESP32_Sx__) && (defined(__ESP32_Cx__) || defined(__ESP32_WROOM__))
+#error "__ESP32_Sx__ cannot be combined with __ESP32_Cx__ or __ESP32_WROOM__"
+#endif
+#if defined(__ESP32_WROOM__) && (defined(__ESP32_Cx__) || defined(__ESP32_Sx__))
+#error "__ESP32_WROOM__ cannot be combined with __ESP32_Cx__ or __ESP32_Sx__"
+#endif
+#if defined(__ESP32_WROOM__) && !defined(CONFIG_IDF_TARGET_ESP32)
+#error "__ESP32_WROOM__ requires an ESP32 (WROOM) ESP-IDF target"
+#endif
+
+#if defined(__ESP32_Cx__) && !defined(CONFIG_IDF_TARGET_ESP32C2) && \
+    !defined(CONFIG_IDF_TARGET_ESP32C3) && \
+    !defined(CONFIG_IDF_TARGET_ESP32C6) && \
+    !defined(CONFIG_IDF_TARGET_ESP32C61)
+#error "__ESP32_Cx__ requires an ESP32-C2/C3/C6/C61 ESP-IDF target"
+#endif
+#if defined(__ESP32_Sx__) && !defined(CONFIG_IDF_TARGET_ESP32S2) && \
+    !defined(CONFIG_IDF_TARGET_ESP32S3)
+#error "__ESP32_Sx__ requires an ESP32-S2/S3 ESP-IDF target"
+#endif
+
 static const char *TAG = "frmewrk1";
 
 #if APP_ESP32_UART_INDEX == 0

@@ -61,6 +61,8 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BH1750_CONFIG REGEX "^#define[ \t]+__BH1750__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SHT_CONFIG REGEX "^#define[ \t]+__SHT__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      TSL2591_CONFIG REGEX "^#define[ \t]+__TSL2591__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      VEML7700_CONFIG REGEX "^#define[ \t]+__VEML7700__[ \t]+1")
@@ -98,6 +100,18 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      SEN_MINMAX_CONFIG REGEX "^#define[ \t]+__SEN_MINMAX__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      ADC_CONFIG REGEX "^#define[ \t]+__ADC__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     TMP36_CONFIG REGEX "^#define[ \t]+__TMP36__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     NTC_CONFIG REGEX "^#define[ \t]+__NTC__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     PN532_CONFIG REGEX "^#define[ \t]+__PN532__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     RL136_CONFIG REGEX "^#define[ \t]+__RL136__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     CJMCU3247_CONFIG REGEX "^#define[ \t]+__CJMCU3247__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     SOFTUART_CONFIG REGEX "^#define[ \t]+__SOFTUART__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      BTN_CONFIG REGEX "^#define[ \t]+__BTN__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
@@ -166,6 +180,18 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      FRTCP_ENC28J60_CONFIG REGEX "^#define[ \t]+__FRTCP_ENC28J60__[ \t]+1")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
      OW_PIO_CONFIG REGEX "^#define[ \t]+__OW_PIO__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     W80X_CONFIG REGEX "^#define[ \t]+__W80X__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     WLAN_W80X_CONFIG REGEX "^#define[ \t]+__WLAN_W80x__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     NRF52840_CONFIG REGEX "^#define[ \t]+__nrf52840__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     LF_RV110X_CONFIG REGEX "^#define[ \t]+__LF_RV110X__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BLUEPILL_CONFIG REGEX "^#define[ \t]+__BLUEPILL__[ \t]+1")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/frmewrk/config.h"
+     BLACK_PILL_CONFIG REGEX "^#define[ \t]+__BLACK_PILL__[ \t]+1")
 
 if(CAN2040_CONFIG AND OW_PIO_CONFIG AND DHT_PIO_CONFIG)
     message(FATAL_ERROR
@@ -192,6 +218,9 @@ endif()
 if(BLUETOOTH_CONFIG AND (WIFI_CONFIG OR WLAN_CYW43439_CONFIG))
     message(FATAL_ERROR
         "__BLUETOOTH__ and CYW43439 Wi-Fi are exclusive in this build")
+endif()
+if(BLUEPILL_CONFIG AND BLACK_PILL_CONFIG)
+    message(FATAL_ERROR "__BLUEPILL__ and __BLACK_PILL__ are mutually exclusive")
 endif()
 
 if(BUILD_HOST_TESTS)
@@ -266,6 +295,94 @@ if(BUILD_HOST_TESTS)
             target_compile_options(test_bmp180 PRIVATE -Wall -Wextra -Wpedantic -Werror)
         endif()
         add_test(NAME bmp180 COMMAND test_bmp180)
+    endif()
+
+    if(SHT_CONFIG)
+        add_executable(test_sht
+            src/sht.c
+            tests/test_sht.c
+        )
+        target_include_directories(test_sht PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_sht PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME sht COMMAND test_sht)
+    endif()
+
+    if(TMP36_CONFIG)
+        add_executable(test_tmp36 src/tmp36.c tests/test_tmp36.c)
+        target_include_directories(test_tmp36 PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_tmp36 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME tmp36 COMMAND test_tmp36)
+    endif()
+
+    if(NTC_CONFIG)
+        add_executable(test_ntc src/ntc.c tests/test_ntc.c)
+        target_include_directories(test_ntc PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_ntc PRIVATE -Wall -Wextra -Wpedantic -Werror)
+            target_link_libraries(test_ntc PRIVATE m)
+        endif()
+        add_test(NAME ntc COMMAND test_ntc)
+    endif()
+
+    if(PN532_CONFIG)
+        add_executable(test_pn532 src/pn532.c tests/test_pn532.c)
+        target_include_directories(test_pn532 PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_pn532 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME pn532 COMMAND test_pn532)
+    endif()
+
+    if(RL136_CONFIG)
+        add_executable(test_rl136 src/rl136.c tests/test_rl136.c)
+        target_include_directories(test_rl136 PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_rl136 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME rl136 COMMAND test_rl136)
+    endif()
+
+    if(CJMCU3247_CONFIG)
+        add_executable(test_cjmcu3247
+            src/cjmcu3247.c
+            tests/test_cjmcu3247.c
+        )
+        target_include_directories(test_cjmcu3247 PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_cjmcu3247 PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME cjmcu3247 COMMAND test_cjmcu3247)
+    endif()
+
+    if(SOFTUART_CONFIG)
+        add_executable(test_softuart
+            src/softuart.c
+            tests/test_softuart.c
+        )
+        target_include_directories(test_softuart PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_softuart PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME softuart COMMAND test_softuart)
+    endif()
+
+    if(WLAN_W80X_CONFIG)
+        add_executable(test_wlan_w80x
+            src/wlan_w80x.c
+            tests/test_wlan_w80x.c
+        )
+        target_include_directories(test_wlan_w80x PRIVATE include)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(test_wlan_w80x PRIVATE
+                -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME wlan_w80x COMMAND test_wlan_w80x)
     endif()
 
     if(DHT_CONFIG)
@@ -391,6 +508,24 @@ if(PICO_SDK_PATH)
         target_sources(frmewrk1_pico PRIVATE src/adc_sensor.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_adc)
     endif()
+    if(TMP36_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/tmp36.c)
+    endif()
+    if(NTC_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/ntc.c)
+        target_link_libraries(frmewrk1_pico PRIVATE m)
+    endif()
+    if(PN532_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/pn532.c)
+    endif()
+    if(RL136_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/rl136.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_gpio)
+    endif()
+    if(CJMCU3247_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/cjmcu3247.c)
+        target_link_libraries(frmewrk1_pico PRIVATE hardware_adc)
+    endif()
     if(GUVAS12SD_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/guvas12sd.c)
     endif()
@@ -464,6 +599,9 @@ if(PICO_SDK_PATH)
     endif()
     if(BH1750_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/bh1750.c)
+    endif()
+    if(SHT_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/sht.c)
     endif()
     if(TSL2591_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/tsl2591.c)
@@ -700,6 +838,16 @@ if(PICO_SDK_PATH)
         target_sources(frmewrk1_pico PRIVATE src/ld2410.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_irq)
     endif()
+    if(SOFTUART_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/softuart.c)
+        target_link_libraries(frmewrk1_pico PRIVATE
+            hardware_gpio
+            hardware_timer
+        )
+    endif()
+    if(WLAN_W80X_CONFIG)
+        target_sources(frmewrk1_pico PRIVATE src/wlan_w80x.c)
+    endif()
     if(CAN2040_CONFIG)
         if(NOT CAN2040_PATH AND DEFINED ENV{CAN2040_PATH})
             set(CAN2040_PATH "$ENV{CAN2040_PATH}")
@@ -744,7 +892,7 @@ if(PICO_SDK_PATH)
     if(RTC_CONFIG OR BMP280_CONFIG OR BMP180_CONFIG OR BH1750_CONFIG OR
        TSL2591_CONFIG OR VEML7700_CONFIG OR ADXL345_CONFIG OR
        MPU6050_CONFIG OR BNO055_CONFIG OR C256_PAIR_CONFIG OR
-       MB85RC256V_CONFIG)
+       MB85RC256V_CONFIG OR SHT_CONFIG OR PN532_CONFIG)
         target_sources(frmewrk1_pico PRIVATE src/pico_i2c.c)
         target_link_libraries(frmewrk1_pico PRIVATE hardware_i2c)
     endif()

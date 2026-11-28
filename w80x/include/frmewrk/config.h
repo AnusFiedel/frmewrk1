@@ -2,6 +2,9 @@
 #define FRMEWRK_CONFIG_H
 
 #define __W80X__ 1
+#ifndef APP_W80X_VARIANT
+#define APP_W80X_VARIANT "W806"
+#endif
 #define __MAC_L2__ 1
 
 #define APP_FRAME_MAX_PAYLOAD 64u
