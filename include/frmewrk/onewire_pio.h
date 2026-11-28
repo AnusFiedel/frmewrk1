@@ -38,10 +38,15 @@ typedef struct onewire_pio {
     bool initialized;
 } onewire_pio_t;
 
-/* Requires an external pull-up to 3.3 V; the internal pull-up is supplemental. */
+/*
+ * Requires an external pull-up to 3.3 V; the internal pull-up is supplemental.
+ * Multiple buses on one PIO share its program and need distinct SMs and GPIOs.
+ * Serialize init/deinit across instances and transfers on each bus.
+ */
 bool onewire_pio_init(onewire_pio_t *bus, PIO pio, uint8_t state_machine,
                       uint8_t gpio_pin);
 bool onewire_pio_init_default(onewire_pio_t *bus);
+/* Releases the PIO resources and leaves the GPIO as an unpulled SIO input. */
 void onewire_pio_deinit(onewire_pio_t *bus);
 bool onewire_pio_reset(onewire_pio_t *bus, bool *presence_detected);
 bool onewire_pio_write_bit(onewire_pio_t *bus, bool value);

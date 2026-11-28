@@ -1,3 +1,4 @@
+
 #include "frmewrk/onewire_pio.h"
 
 #ifdef __OW_PIO__
@@ -5,6 +6,14 @@
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
 #include "onewire_pio.pio.h"
+
+typedef struct {
+    uint offset;
+    uint8_t references;
+} onewire_pio_program_state_t;
+
+static onewire_pio_program_state_t pio_programs[2];
+static uint32_t claimed_gpio_mask;
 
 static bool is_valid_pio(PIO pio)
 {
@@ -17,12 +26,22 @@ bool onewire_pio_init(onewire_pio_t *bus, PIO pio, uint8_t state_machine,
     if (bus == NULL || !is_valid_pio(pio) ||
         state_machine >= NUM_PIO_STATE_MACHINES ||
         gpio_pin >= NUM_BANK0_GPIOS ||
-        pio_sm_is_claimed(pio, state_machine) ||
+        gpio_pin >= 32u ||
+        (claimed_gpio_mask & (UINT32_C(1) << gpio_pin)) != 0u ||
+        pio_sm_is_claimed(pio, state_machine)) {
+        return false;
+    }
+
+    const uint8_t pio_index = pio == pio0 ? 0u : 1u;
+    onewire_pio_program_state_t *program_state = &pio_programs[pio_index];
+    if (program_state->references == 0u &&
         !pio_can_add_program(pio, &onewire_pio_program)) {
         return false;
     }
 
-    const uint offset = pio_add_program(pio, &onewire_pio_program);
+    const uint offset = program_state->references == 0u
+        ? pio_add_program(pio, &onewire_pio_program)
+        : program_state->offset;
     pio_claim_sm(pio, state_machine);
     gpio_pull_up(gpio_pin);
     pio_gpio_init(pio, gpio_pin);
@@ -41,6 +60,9 @@ bool onewire_pio_init(onewire_pio_t *bus, PIO pio, uint8_t state_machine,
     pio_sm_set_consecutive_pindirs(pio, state_machine, gpio_pin, 1u, false);
     pio_sm_clear_fifos(pio, state_machine);
     pio_sm_set_enabled(pio, state_machine, true);
+    program_state->offset = offset;
+    ++program_state->references;
+    claimed_gpio_mask |= UINT32_C(1) << gpio_pin;
 
     *bus = (onewire_pio_t) {
         .pio = pio,
@@ -67,8 +89,19 @@ void onewire_pio_deinit(onewire_pio_t *bus)
 
     pio_sm_set_enabled(bus->pio, bus->state_machine, false);
     pio_sm_clear_fifos(bus->pio, bus->state_machine);
-    pio_remove_program(bus->pio, &onewire_pio_program, bus->offset);
     pio_sm_unclaim(bus->pio, bus->state_machine);
+    const uint8_t pio_index = bus->pio == pio0 ? 0u : 1u;
+    onewire_pio_program_state_t *program_state = &pio_programs[pio_index];
+    if (program_state->references != 0u &&
+        --program_state->references == 0u) {
+        pio_remove_program(bus->pio, &onewire_pio_program, bus->offset);
+    }
+    gpio_set_function(bus->gpio_pin, GPIO_FUNC_SIO);
+    gpio_set_dir(bus->gpio_pin, GPIO_IN);
+    gpio_disable_pulls(bus->gpio_pin);
+    if (bus->gpio_pin < 32u) {
+        claimed_gpio_mask &= ~(UINT32_C(1) << bus->gpio_pin);
+    }
     bus->initialized = false;
 }
 

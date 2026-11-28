@@ -273,11 +273,13 @@ serialize access.
 byte operations through `onewire_pio_t`. The default is PIO1, state machine 0,
 GPIO 2; `onewire_pio_init_default()` uses those settings. Read and write bits
 are transferred LSB-first. Serialize access to each instance because PIO FIFO
-transactions are synchronous. The program occupies the full 32-instruction
-PIO memory block, so reserve that entire PIO block for One-Wire. The primitives
-do not implement ROM search or strong pull-up for parasite-powered devices.
-Provide an external pull-up to 3.3 V and adjust the defaults if another PIO
-module uses that block.
+transactions are synchronous; serialize initialization and teardown on each
+PIO block as well. The program occupies the full 32-instruction PIO memory
+block, so reserve that entire PIO block for One-Wire. The primitives share one
+program image between buses on the same PIO block; each bus needs a different
+state machine and GPIO. The primitives do not implement ROM search or strong
+pull-up for parasite-powered devices. Provide an external pull-up to 3.3 V and
+adjust the defaults if another PIO module uses that block.
 
 ## Optional sensor metrics and alarms
 
